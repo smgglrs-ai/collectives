@@ -41,3 +41,12 @@ criteria (binary): (a) single-put >= 11 GB/s 9b99<->a772 pinned mlx5,
 (b) event-driven completions via the comp-channel fd with measured
 small-write latency, (c) tp-ring's N=2 gates bit-exact over the uverbs
 wire.
+
+## raw-legacy.c
+
+The legacy-ABI companion probe (moved from tempura's scripts/tp-ring/,
+org #7): does kernel 6.12 still accept the LEGACY uverbs write() ABI on
+mlx5 — GET_CONTEXT + ALLOC_PD + REG_MR + CREATE_CQ + CREATE_QP via
+hand-built command buffers, no libibverbs. The exact byte-format probe
+for the Rust port's legacy path. Same validation recipe as the oracle:
+strace the writes, diff against the Rust port's streams.
