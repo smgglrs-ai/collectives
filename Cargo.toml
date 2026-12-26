@@ -1,0 +1,91 @@
+# The org's collectives crate (org issue #7), extracted from tempura
+# @ 6f3134e1 (2026-12-26): chunked ring reduce-scatter + allgather (TP)
+# + the EP all-to-all over NIXL/UCX and the pure-Rust uverbs write-ABI
+# transport. Consumed via git dep pinned to a tag:
+#   tp-ring = { git = "https://github.com/smgglrs-ai/tp-ring", tag = "v0.1.0" }
+# The `nixl` feature's nixl-sys is vendored HERE (vendor/nixl-sys) —
+# `links = "nixl"` forbids two sources in one graph, so this repo is the
+# ONE home; tempura's engine + tp-fabric-smoke git-dep it from here too.
+[workspace]
+members = ["vendor/nixl-sys"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/smgglrs-ai/tp-ring"
+
+[workspace.lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(verus_keep_ghost)', 'cfg(verus_keep_ghost_body)'] }
+
+[workspace.lints.clippy]
+# Kernel functions have many parameters by necessity (SIMD, block layout, strides)
+too_many_arguments = "allow"
+# Unsafe kernel functions; safety is enforced by invariants at the call site
+missing_safety_doc = "allow"
+# Index loops are idiomatic in SIMD/numerics kernels for clarity
+needless_range_loop = "allow"
+
+[profile.release]
+opt-level = 3
+
+[package]
+name = "tp-ring"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Chunked ring reduce-scatter + allgather over NIXL/UCX (TP phase, round 22)"
+
+[features]
+# The pure-logic core (schedule, reference, in-process driver gates) builds
+# everywhere with no NIXL install. The NIXL/UCX transport + multi-process
+# binary need a local NIXL prefix (same pattern as tempura-engine's `nixl`).
+nixl = ["dep:nixl-sys"]
+# The pure-Rust /dev/infiniband/uverbs* transport (the tp-uverbs SPIKE): no
+# libibverbs, no UCX, no NIXL, zero new deps (mmap via the system libc that
+# std already links). Needs an RDMA device to RUN; builds everywhere.
+uverbs = []
+
+[dependencies]
+nixl-sys = { path = "vendor/nixl-sys", optional = true }
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "tp-ring"
+path = "src/bin/tp-ring.rs"
+required-features = ["nixl"]
+
+[[bin]]
+name = "tp-uv"
+path = "src/bin/tp-uv.rs"
+required-features = ["uverbs"]
+
+# The gate/bench binary over the UvWire (criterion (c)): interface-compatible
+# with `tp-ring` so scripts and the head-to-head treat both wires the same.
+[[bin]]
+name = "tp-uvring"
+path = "src/bin/tp-uvring.rs"
+required-features = ["uverbs"]
+
+# ROUND 32: the unified-memory RDMA probe — GB10 GPU memory registered as an
+# MR over the pure-Rust uverbs write-ABI (CUDA via runtime dlopen, zero deps).
+[[bin]]
+name = "tp-uv-gpu"
+path = "src/bin/tp_uv_gpu.rs"
+required-features = ["uverbs"]
+
+# ROUND 33: the wire-level coherence gate — the round-32 COH-F/COH-R probes
+# promoted to the real ring protocol over composite wire buffers.
+[[bin]]
+name = "tp-uv-coh"
+path = "src/bin/tp_uv_coh.rs"
+required-features = ["uverbs"]
+
+[[bin]]
+name = "tp-uv-ctx"
+path = "src/bin/tp_uv_ctx.rs"
+required-features = ["uverbs"]
