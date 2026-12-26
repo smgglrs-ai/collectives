@@ -1,0 +1,75 @@
+# tp-ring — repo policy
+
+The org-level rules (~/Code/github.com/smgglrs-ai/AGENTS.md) and the
+risk-tiered verification policy (tempura's AGENTS.md "Formal Verification",
+2026-12-23 — org-wide) apply here. This file holds only what is specific to
+this repo. Keep it THIN: a line earns its place only if a future session
+would make a different decision because of it.
+
+## What this repo is
+
+The org's collectives crate (org #7): chunked ring reduce-scatter +
+allgather (TP) + the EP all-to-all, over NIXL/UCX and the pure-Rust
+uverbs write-ABI transport. **The reduction order IS the schedule** —
+bit-exact vs `src/reference.rs::ring_reference`, independent of message
+timing; world size is part of an experiment's identity, never compare
+bit-patterns across world sizes. Extracted byte-faithfully from tempura
+@ 6f3134e1 (2026-12-26); tempura remains the semantic authority for the
+engine-facing API surface it consumed.
+
+## The invariants (load-bearing)
+
+- The ORDER-FAITHFUL SPEC travels with the crate: `src/reference.rs` is
+  the external-checkable reference; `tests/ring.rs` gates every rank
+  bit-exact against it over the in-process MemWorld (worlds 2+3). Any
+  transport change that cannot be checked against the reference is not a
+  transport change, it is a semantics change.
+- `vendor/nixl-sys` lives HERE and nowhere else (`links = "nixl"` forbids
+  two sources in one graph). tempura's engine + tp-fabric-smoke git-dep it
+  from this repo. Upstream re-pins are deliberate, recorded moves —
+  update the pin header in its Cargo.toml.
+- Consumers pin a TAG, never a branch:
+  `tp-ring = { git = "https://github.com/smgglrs-ai/tp-ring", tag = "v..." }`.
+  Tags are the flip points; consumers re-point deliberately.
+- The Kani SKIP table (`.github/workflows/kani.yml` skip-harnesses) and
+  `scripts/kani_manifest.tsv` are CONTRACTS: every `#[kani::proof]` fn is
+  born with a manifest row; a skip is a recorded, tracked debt entry
+  (docs/verification-debt.md), never a silent deletion.
+- `oracle/` is the external ground truth for the uverbs ABI — the Rust
+  port must produce byte-identical command streams to the C oracle
+  (modulo kernel-assigned handles). Never regenerated casually; the
+  pinned headers are part of the proof.
+
+## Verification tiers (this crate's mapping)
+
+- Tier 0 (protocol/structure): the schedule + frame codec + alltoall plan
+  math — the Kani harness set (9 proofs; 6 CI-run, 3 tracked debt with
+  holding gates).
+- Tier 1 (reference-gated): the transports (nixl/uverbs/uvwire) gate
+  bit-exact vs `ring_reference` at runtime (run-local/run-fabric/
+  run-gb10-pipeline; GB10s only — RDMA hardware required).
+- Tier 2: scripts/plumbing.
+
+**Kani/cbmc NEVER runs on the laptop.** Fishtank only, under
+`systemd-run --user -p MemoryMax=32G -p MemorySwapMax=0` + timeout
+(ulimit -v fallback); the diff-scoped driver is `scripts/r29-kani.sh`.
+A runaway harness must die at the cap, never threaten the box.
+
+## CI
+
+- `ci.yml`: clippy `-D warnings` on the default arm (three recorded
+  allow classes over verified arithmetic — the rest of the style surface,
+  fmt included, is tracked debt D0 in docs/verification-debt.md) +
+  `cargo test` (default — the ring gates) + `cargo check` for the
+  uverbs/nixl/combined feature arms. No soft mode on what's gated.
+- `kani.yml`: the org reusable `kani-matrix.yml@v1` — plan (grep-enumerate
+  + shard, refuses empty/vacuous) + verify (singleton shards). Coverage
+  is claimed ONLY after a green run (an UNRUN harness is a vacuous pass).
+
+## The GB10 workflow
+
+The GB10s have no GitHub SSH egress; sync via git bundles over ssh
+(the tempura round-27..33 pattern). NIXL env: `NIXL_PREFIX=~/.local/nixl152`
+(+ `ucx123ib` for the verbs fabric — see scripts/run-fabric.sh's pinned
+interface map). The d33b disk is tight — stream, don't store. VALIDATE ON
+THE GB10s (the target hardware) — the fabric gates are the real arms.

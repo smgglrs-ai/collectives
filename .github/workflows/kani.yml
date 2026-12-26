@@ -1,0 +1,62 @@
+# Kani verification for the collectives crate — the org reusable
+# self-maintaining matrix (smgglrs-ai/.github/.github/workflows/
+# kani-matrix.yml@v1, org #5), replacing tempura's plan-tp-ring/
+# kani-tp-ring jobs (org #7 extraction, 2026-12-26).
+#
+# What moved verbatim: the 9 #[kani::proof] harnesses (src/alltoall.rs x6,
+# src/schedule.rs x3), the SKIP table with its recorded reasons, the
+# singleton-shard policy, and `--lib` (the transport bins are
+# required-features-gated, so a featureless whole-package invocation fails
+# cargo target selection -- the wave-3 fishtank measurement).
+#
+# What IMPROVED (the 814f00c8 lesson, org #7's CI-health case): no sibling
+# checkout. tempura's kani-tp-ring job cloned NVLabs/cuda-oxide next to the
+# workspace because cargo resolves member path-dep manifests even when
+# building only tp-ring; standalone, the crate is pure-std and the checkout
+# is the whole graph. checkout-path stays "." (the reusable default).
+#
+# FAIL-CLOSED contract (inherited from the reusable workflow): the plan
+# greps every #[kani::proof] fn under src/ and refuses empty enumeration;
+# a SKIP entry naming a nonexistent harness fails the plan; every runnable
+# harness lands in exactly one singleton shard. A NEW harness cannot be
+# silently skipped -- it runs unless listed in skip-harnesses with a
+# recorded reason. Coverage is claimed only after a green run (an UNRUN
+# harness is a vacuous pass).
+#
+# The 3 SKIP entries are tracked debt (docs/verification-debt.md), not
+# silent skips: two MEASURED CBMC-timeout classes (Vec machinery) and one
+# MEASURED symex wall, each with its holding gate named.
+name: Kani Verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kani-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tp-ring:
+    uses: smgglrs-ai/.github/.github/workflows/kani-matrix.yml@v1
+    with:
+      package: tp-ring
+      harness-dirs: src
+      # --lib: the bins carry required-features (nixl/uverbs); a featureless
+      # whole-package invocation fails cargo target selection. The harnesses
+      # live in the lib. --ignore-global-asm kept for uniformity (tp-ring has
+      # no global ASM; harmless).
+      kani-args: "-Z unstable-options --ignore-global-asm --lib"
+      # 0.67.0 = the tempura/synthos CI pin (the reusable default).
+      kani-version: "0.67.0"
+      # Singleton shard: kani install (~4 min) + a featureless pure-std
+      # compile + ONE designed-cheap proof. 60 min is ~10x headroom over
+      # that bill (tempura's measured budget for this job) while bounding
+      # the job; a wall-class straggler times out its own attributable
+      # shard instead of stacking into a 300-min engine-class budget.
+      timeout-minutes: 60
+      skip-harnesses: '{"allgather_schedule_fixed_dims_partition": "MEASURED wall (verif-debt wave-3 fishtank arm, 2026-12-25, tree 34694cbe): symex walls on the checkers own coverage loop (for e in s.elo..s.ehi, schedule.rs:331, ranges derived from schedule outputs) -- 3550 unwindings at the 240 s probe cap, no VCC count, CUT per recipe. The partition property is held by chunk_range_partition_symbolic_elems (MEASURED PASS, 987 VCCs) + the exhaustive unit gates (tests/ring.rs) + the fabric bit-exact gates (TP-WIRE-PIPELINE). Tracked in docs/verification-debt.md; candidate lever: restructure the coverage loop to a bounded fixed-trip form.", "kani_frame_roundtrip_bounded": "MEASURED timeout class: rc=124 at the 1500 s cap on fishtank (2026-12-21 round), reproduced IDENTICALLY at the tempura origin/main e80dbd baseline -- pre-existing (tempura docs/status 2026-12-21, item 2; tracked in docs/verification-debt.md here). The frame_bytes/frame_parse Vec machinery is the documented CBMC timeout class; the byte-parity property is held by the zcp_fill_frame_matches_frame_bytes unit gate + the vec-free kani_fill_frame_layout.", "kani_dispatch_targets_bounds_fixed": "MEASURED timeout class: rc=124 at the 1500 s cap, same run and same e80dbd baseline reproduction as kani_frame_roundtrip_bounded (tempura docs/status 2026-12-21, item 2; tracked in docs/verification-debt.md here). dispatch_targets Vec<Vec<u32>> build is the same class; the property is held by the dispatch_targets_dedup_and_home unit gate."}'
