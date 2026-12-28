@@ -1,17 +1,21 @@
 # Fail-closed cargo battery for the collectives crate (org #7 home).
-# Mirrors the openai-wire ci.yml shape (org #4): fmt + clippy -D warnings +
-# test on every push/PR. Feature arms:
-#   - default   : pure-std core (schedule, reference, MemWorld driver gates)
-#                 -- the consumer-facing surface; runs the full test battery.
-#   - uverbs    : the pure-Rust /dev/infiniband transport; builds everywhere,
-#                 RUNS need an RDMA device (the GB10s) -- build check only.
-#   - nixl      : the NIXL/UCX transport over the vendored nixl-sys. With no
-#                 NIXL_PREFIX on the runner, build.rs falls back to the stub
-#                 API (compiles; resolves the C API via dlopen at runtime) --
-#                 a compile check of the feature surface, not a transport gate.
-#                 The transport RUN gates are scripts/run-local.sh +
-#                 run-fabric.sh + run-gb10-pipeline.sh on the GB10s.
-#   - combined  : "nixl uverbs" together (the r28-battery build stage).
+# Mirrors the openai-wire ci.yml shape (org #4). POST-RULING arms
+# (2026-12-28: uverbs is the default transport):
+#   - clippy    : the LIB (the consumer surface — uverbs now compiled in
+#                 after the 0b6625d burn-down) + the ring integration
+#                 test, `-D warnings` + the three standing allow classes.
+#                 The BIN drivers keep their 39 recorded style findings
+#                 (docs/verification-debt.md D0) — compile-checked, not
+#                 lint-gated.
+#   - test      : default features — the ring gates (worlds 2+3) + the
+#                 uverbs unit gates (device-free; the wire-pair gates are
+#                 #[ignore]d for the GB10 runner).
+#   - check core: --no-default-features — the pure-std core (the
+#                 MemWorld-class consumer shape).
+#   - check bins: the GB10 gate/bench drivers compile under the default.
+#   - check nixl: the OPT-IN transport on top of the default (stub-API
+#                 fallback on the runner, no NIXL prefix) — kept gated
+#                 per the ruling's bisect discipline.
 # There is no soft mode: any step failing fails the job.
 name: ci
 
@@ -41,23 +45,19 @@ jobs:
       # fmt-gated in tempura and the extraction lands byte-faithfully --
       # 400+ fmt sites incl. the #[kani::proof] regions and the vendored
       # nixl-sys (which must NEVER be reformatted; upstream pin). Tracked
-      # as D4 in docs/verification-debt.md; the style pass is its own
+      # as D0 in docs/verification-debt.md; the style pass is its own
       # round with its own re-verification, not a flip ride-along.
-      - name: clippy (default — the pure-std core)
-        run: cargo clippy --all-targets -- -D warnings -A clippy::manual_is_multiple_of -A clippy::manual_checked_ops -A clippy::type_complexity
+      - name: clippy (lib + ring test — the consumer surface, uverbs default)
+        run: cargo clippy --lib --test ring -- -D warnings -A clippy::manual_is_multiple_of -A clippy::manual_checked_ops -A clippy::type_complexity
         # The three -A classes are PRE-EXISTING findings on verified
         # arithmetic (max_chunk_elems/driver gating mods, the row_elems
         # contract, the MemA2a local) — tracked in docs/verification-debt.md
-        # (D4); everything else fails the build.
-      - name: test (default — the in-process ring gates, worlds 2+3)
+        # (D0); everything else fails the build.
+      - name: test (default — ring gates worlds 2+3 + the uverbs unit gates)
         run: cargo test
-      # The uverbs/nixl arms are COMPILE gates only: the uverbs surface is
-      # the never-clippy-gated spike code (18 style-class findings, tracked
-      # as D4), and nixl falls back to the stub API without a NIXL prefix.
-      # The transport RUN gates are the GB10 scripts (see README).
-      - name: check (uverbs — the pure-Rust RDMA transport)
-        run: cargo check --features uverbs
-      - name: check (nixl — stub-API fallback, no NIXL on the runner)
+      - name: check (no-default-features — the pure-std core)
+        run: cargo check --no-default-features
+      - name: check (bins — the GB10 gate/bench drivers at the default)
+        run: cargo check --bins
+      - name: check (nixl — the opt-in transport, stub-API fallback on the runner)
         run: cargo check --features nixl
-      - name: check (nixl+uverbs combined)
-        run: cargo check --features "nixl uverbs"

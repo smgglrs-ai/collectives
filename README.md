@@ -34,19 +34,27 @@ tp-ring = { git = "https://github.com/smgglrs-ai/collectives", tag = "v0.1.0" }
 Consumers today: **tempura** (TP: engine `tp.rs`/`ep.rs`, kernels
 `allreduce.rs`, server `tp.rs`) and **dashi** (the DP gradient allreduce —
 `RingCombine` over the same driver; world size is part of the
-experiment's identity). Default features are pure std — no NIXL, no RDMA,
-no new deps; the in-process `MemWorld` transport exercises the real
-driver over threads and channels.
+experiment's identity).
 
-- **`nixl` feature**: the NIXL/UCX byte-mover, over the vendored
+**The default transport is the Rust-native uverbs path** (owner ruling
+2026-12-28, org #7): the in-tree `/dev/infiniband/uverbs*` write-ABI
+transport (the tp-uverbs spike, r31/r32 — the composed engine's path)
+bypasses nixl's per-post ep-flush machinery, the measured 8-9x gap's
+attributed cost (tempura #2). Default features compile it in; zero deps;
+an RDMA device is only needed to RUN it.
+
+- **`uverbs` (DEFAULT)**: the pure-Rust uverbs transport — no libibverbs,
+  no UCX, no NIXL, zero deps.
+- **`nixl` (OPT-IN)**: the NIXL/UCX byte-mover over the vendored
   `vendor/nixl-sys` (pinned ai-dynamo/nixl @ e72c52c7 / v1.5.2; this repo
   is its ONE home — cargo forbids two same-`links = "nixl"` packages in
   one graph). Needs a local NIXL prefix to link for real; without one,
-  build.rs falls back to the stub API (compiles, resolves the C API via
-  dlopen at runtime).
-- **`uverbs` feature**: the pure-Rust `/dev/infiniband/uverbs*` write-ABI
-  transport (the tp-uverbs spike). Zero deps — needs an RDMA device to
-  RUN; builds everywhere.
+  build.rs falls back to the stub API. Kept for attribution and the
+  standing bisect discipline — `TRANSPORT=nixl scripts/run-gb10-pipeline.sh`
+  runs the pre-ruling arm unchanged; never deleted.
+- **`default-features = false`**: the pure-std core (schedule, reference,
+  the in-process `MemWorld` gates) — what dashi-class consumers exercise
+  when they compile no transport.
 
 ## Gates
 
@@ -61,7 +69,10 @@ driver over threads and channels.
   `TP-RING-PIPELINE PASS` only on full success.
 - `scripts/run-uvwire-*.sh`, `scripts/run-wire-coh.sh`,
   `scripts/run-uvwire-head2head.sh` — the uverbs wire gates and the
-  NIXL-vs-uverbs head-to-head.
+  NIXL-vs-uverbs head-to-head. **THE DEFAULT ARM since the 2026-12-28
+  ruling.**
+- `scripts/run-local.sh` + `scripts/run-fabric.sh` — the NIXL/UCX gates
+  (the opt-in arm; `TRANSPORT=nixl scripts/run-gb10-pipeline.sh`).
 - CI (`.github/workflows/`): `ci.yml` (clippy `-D warnings` on the
   default arm with three recorded allow classes + `cargo test` + feature
   compile checks — the fmt gate and full clippy strictness are tracked

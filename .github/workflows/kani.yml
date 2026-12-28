@@ -48,11 +48,15 @@ jobs:
     with:
       package: tp-ring
       harness-dirs: src
-      # --lib: the bins carry required-features (nixl/uverbs); a featureless
-      # whole-package invocation fails cargo target selection. The harnesses
-      # live in the lib. --ignore-global-asm kept for uniformity (tp-ring has
-      # no global ASM; harmless).
-      kani-args: "-Z unstable-options --ignore-global-asm --lib"
+      # --lib: the bins carry required-features; the harnesses live in the
+      # lib. --no-default-features: the proofs' verified build graph is the
+      # FEATURELESS pure-std lib (the pre-ruling state, preserved by
+      # continuity through the 0.2.0 default flip — the harnesses are
+      # pure-integer and feature-independent, and this insulates the Kani
+      # toolchain from the uverbs FFI surface compiling in by default).
+      # --ignore-global-asm kept for uniformity (tp-ring has no global ASM;
+      # harmless).
+      kani-args: "-Z unstable-options --ignore-global-asm --lib --no-default-features"
       # 0.67.0 = the tempura/synthos CI pin (the reusable default).
       kani-version: "0.67.0"
       # Singleton shard: kani install (~4 min) + a featureless pure-std

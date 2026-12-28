@@ -11,7 +11,9 @@ members = ["vendor/nixl-sys"]
 resolver = "2"
 
 [workspace.package]
-version = "0.1.0"
+# 0.2.0: the default-transport flip (owner ruling 2026-12-28, org #7) —
+# uverbs became the default feature, a behavior boundary for consumers.
+version = "0.2.0"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/smgglrs-ai/collectives"
@@ -39,13 +41,22 @@ repository.workspace = true
 description = "Chunked ring reduce-scatter + allgather over NIXL/UCX (TP phase, round 22)"
 
 [features]
+# OWNER RULING 2026-12-28 (org #7): the DEFAULT transport is the in-tree
+# Rust-native uverbs path (r31/r32) — the composed engine's path, which
+# bypasses nixl's per-post ep-flush machinery (the measured 8-9x gap's
+# attributed cost, tempura #2). nixl is OPT-IN — still gated, still
+# attribution-accessible for the standing bisect discipline, never the
+# silent default and never deleted.
+default = ["uverbs"]
 # The pure-logic core (schedule, reference, in-process driver gates) builds
-# everywhere with no NIXL install. The NIXL/UCX transport + multi-process
+# everywhere with no NIXL install; `default-features = false` selects it
+# (the MemWorld-class consumer shape). The NIXL/UCX transport + multi-process
 # binary need a local NIXL prefix (same pattern as tempura-engine's `nixl`).
 nixl = ["dep:nixl-sys"]
-# The pure-Rust /dev/infiniband/uverbs* transport (the tp-uverbs SPIKE): no
-# libibverbs, no UCX, no NIXL, zero new deps (mmap via the system libc that
-# std already links). Needs an RDMA device to RUN; builds everywhere.
+# The pure-Rust /dev/infiniband/uverbs* transport (the tp-uverbs SPIKE,
+# r31/r32): no libibverbs, no UCX, no NIXL, zero deps (mmap via the system
+# libc that std already links). Needs an RDMA device to RUN; builds
+# everywhere; THE DEFAULT since the 2026-12-28 ruling.
 uverbs = []
 
 [dependencies]

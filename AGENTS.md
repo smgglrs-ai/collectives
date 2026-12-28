@@ -24,6 +24,14 @@ engine-facing API surface it consumed.
 
 ## The invariants (load-bearing)
 
+- **OWNER RULING 2026-12-28 (org #7): the DEFAULT transport is the
+  Rust-native uverbs path** (r31/r32, the composed engine's path — it
+  bypasses nixl's per-post ep-flush machinery, tempura #2's attributed
+  residual). nixl is OPT-IN: still gated, still attribution-accessible
+  for the standing bisect discipline, never deleted, never the silent
+  default. The pipeline runs it via `TRANSPORT=nixl`. Consumers pinning
+  v0.2.0+ get uverbs compiled in by default; `default-features = false`
+  selects the pure-std core.
 - The ORDER-FAITHFUL SPEC travels with the crate: `src/reference.rs` is
   the external-checkable reference; `tests/ring.rs` gates every rank
   bit-exact against it over the in-process MemWorld (worlds 2+3). Any

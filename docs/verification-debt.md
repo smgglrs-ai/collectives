@@ -20,34 +20,32 @@ byte-identical here.
 
 ## Open entries
 
-### D0 — style surface debt (fmt + clippy allow-list + the uverbs arm)
+### D0 — style surface debt (fmt + clippy allow-list + the bin drivers)
 
 - **WHAT**: (a) no `cargo fmt --check` gate: 400+ fmt sites across the
   crate (including the `#[kani::proof]` regions in alltoall.rs) plus the
   vendored nixl-sys (which must never be reformatted — upstream pin);
-  (b) the default-feature clippy gate runs with three allow classes
+  (b) the clippy gate carries three allow classes
   (`manual_is_multiple_of`, `manual_checked_ops`, `type_complexity`) over
   verified arithmetic (`max_chunk_elems`'s `elems % n`, the driver's
-  `rs_idx % slots` gating, `alltoall.rs`'s `row_elems` contract line —
-  each covered by Kani harnesses or the unit gates); (c) the `uverbs`
-  feature arm is a compile check only: 18 style-class findings
-  (`field_reassign_with_default`, `map_or`, dead-code on spare ABI
-  constants/handle fields, unneeded casts, literal grouping...) in
-  `uvwire.rs`/`uverbs.rs` + the probe bins, none behavioral.
+  `rs_idx % slots` gating, `alltoall.rs`'s `row_elems` contract line) and
+  three per-fn allows in uverbs.rs (the `ibv_modify_qp` C idiom) plus two
+  per-item ABI-record allows (`PROT_*`, `uar_uuarn`); (c) the BIN
+  drivers (`src/bin/*` — GB10 gate/bench runners) carry 39 recorded
+  style findings (transmute annotations, while-let forms, CString,
+  div_ceil...), none behavioral. The LIB surface is clean at the
+  uverbs default since the 0b6625d burn-down (18 sites fixed/deleted).
 - **WHY deferred**: the crate was never fmt/clippy-gated in tempura (no
-  such CI); the extraction lands it byte-faithfully and does not rewrite
-  verified transport/contract/proof lines mid-move (org #7 round policy —
-  the flip's diff stays auditable).
-- **HOLDING GATE**: the default clippy arm fails on everything EXCEPT the
-  three recorded classes (new regressions still fail CI); the uverbs arm
-  still compiles on every push; `cargo test` gates semantics.
-- **TRIGGER**: a dedicated style pass on the crate (fmt + clippy
-  burn-down, with the unit + wire gates re-run; the kani shards re-run on
-  the CI matrix), or the first feature round that touches the flagged
-  lines anyway.
-- **ADDED**: 2026-12-26 (org #7 extraction; the 7 provably-mechanical
-  findings — Copy-deref, test-code unwraps, dead `slots` fields, unneeded
-  `mut` — were fixed in the same round; this entry is the remainder).
+  such CI); the extraction landed it byte-faithfully and the default-flip
+  round only burned down what the strict gate now covers (the lib).
+- **HOLDING GATE**: clippy `-D warnings` on the lib + ring test fails on
+  everything EXCEPT the recorded classes (new regressions still fail
+  CI); the bins compile on every push; `cargo test` gates semantics.
+- **TRIGGER**: the ruling's fabric re-gates on the GB10s (the natural
+  moment to touch the bin drivers), a dedicated style pass, or the first
+  feature round that touches the flagged lines anyway.
+- **ADDED**: 2026-12-26 (org #7 extraction); BURNED DOWN 2026-12-28 (the
+  lib's 18 sites at the default flip; this entry is the remainder).
 
 ### D1 — `allgather_schedule_fixed_dims_partition` (src/schedule.rs)
 
