@@ -1,5 +1,14 @@
 # tp-ring — the org's collectives crate
 
+> **Repo vs crate name (org #7, 2026-12-28):** the repository is
+> `smgglrs-ai/collectives` (the owner's pick for the home); the PACKAGE
+> inside stays `tp-ring` — the rename was ruled non-mechanical at flip
+> time (it would ripple through every `use tp_ring::` in tempura +
+> dashi source, the GB10 script/log surface, and four months of round
+> narrative for zero functional gain). Consumers pin
+> `tp-ring = { git = "https://github.com/smgglrs-ai/collectives", tag = ... }`
+> — the dep key is the package name, the URL is the repo.
+
 Chunked ring reduce-scatter + allgather (the TP collective) and the EP
 all-to-all (block expert dispatch + ordered combine) over NIXL/UCX and the
 pure-Rust uverbs write-ABI transport. **The reduction order IS the
@@ -19,7 +28,7 @@ Consumption is git dep + tag now — no sibling layout anywhere.
 
 ```toml
 [dependencies]
-tp-ring = { git = "https://github.com/smgglrs-ai/tp-ring", tag = "v0.1.0" }
+tp-ring = { git = "https://github.com/smgglrs-ai/collectives", tag = "v0.1.0" }
 ```
 
 Consumers today: **tempura** (TP: engine `tp.rs`/`ep.rs`, kernels

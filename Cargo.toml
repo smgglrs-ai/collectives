@@ -2,7 +2,7 @@
 # @ 6f3134e1 (2026-12-26): chunked ring reduce-scatter + allgather (TP)
 # + the EP all-to-all over NIXL/UCX and the pure-Rust uverbs write-ABI
 # transport. Consumed via git dep pinned to a tag:
-#   tp-ring = { git = "https://github.com/smgglrs-ai/tp-ring", tag = "v0.1.0" }
+#   tp-ring = { git = "https://github.com/smgglrs-ai/collectives", tag = "v0.1.0" }
 # The `nixl` feature's nixl-sys is vendored HERE (vendor/nixl-sys) —
 # `links = "nixl"` forbids two sources in one graph, so this repo is the
 # ONE home; tempura's engine + tp-fabric-smoke git-dep it from here too.
@@ -14,7 +14,7 @@ resolver = "2"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
-repository = "https://github.com/smgglrs-ai/tp-ring"
+repository = "https://github.com/smgglrs-ai/collectives"
 
 [workspace.lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(verus_keep_ghost)', 'cfg(verus_keep_ghost_body)'] }

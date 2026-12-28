@@ -8,7 +8,12 @@ would make a different decision because of it.
 
 ## What this repo is
 
-The org's collectives crate (org #7): chunked ring reduce-scatter +
+**Repo `smgglrs-ai/collectives`, package `tp-ring`** (org #7): the home the
+owner named `collectives`, the crate keeping its historical package name —
+the rename was ruled non-mechanical at flip time (every `use tp_ring::` in
+tempura + dashi source, the GB10 script/log surface, and the round
+narrative reference it). Consumers pin the package name against this
+repo's URL + a tag. Chunked ring reduce-scatter +
 allgather (TP) + the EP all-to-all, over NIXL/UCX and the pure-Rust
 uverbs write-ABI transport. **The reduction order IS the schedule** —
 bit-exact vs `src/reference.rs::ring_reference`, independent of message
@@ -29,7 +34,7 @@ engine-facing API surface it consumed.
   from this repo. Upstream re-pins are deliberate, recorded moves —
   update the pin header in its Cargo.toml.
 - Consumers pin a TAG, never a branch:
-  `tp-ring = { git = "https://github.com/smgglrs-ai/tp-ring", tag = "v..." }`.
+  `tp-ring = { git = "https://github.com/smgglrs-ai/collectives", tag = "v..." }`.
   Tags are the flip points; consumers re-point deliberately.
 - The Kani SKIP table (`.github/workflows/kani.yml` skip-harnesses) and
   `scripts/kani_manifest.tsv` are CONTRACTS: every `#[kani::proof]` fn is
