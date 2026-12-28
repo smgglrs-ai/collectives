@@ -36,9 +36,11 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: kani-${{ github.ref }}
-  cancel-in-progress: true
+# NOTE: no caller-level concurrency block — the reusable workflow owns
+# `kani-${{ github.ref }}` (cancel-in-progress). A caller declaring the
+# same group deadlocks caller-vs-callee and GitHub cancels the run in ~1s
+# (the first Phase 0 push's lesson, run 52377815150). One owner of the
+# group, and it is the callee.
 
 jobs:
   tp-ring:
