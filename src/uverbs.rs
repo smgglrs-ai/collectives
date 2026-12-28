@@ -473,9 +473,14 @@ fn mmio_wc_start() {
     std::sync::atomic::fence(Ordering::Release);
 }
 
+// The PROT_* family is documented in full even where the data path uses a
+// subset: PROT_EXEC is the spike's recorded ABI lesson (mapping UARs
+// read+exec made the doorbell write SIGSEGV — 0x4 must stay OUT of the
+// mmap prot). Keep the constants as the ABI record.
+#[allow(dead_code)]
 const PROT_READ: i32 = 0x1;
-const PROT_WRITE: i32 = 0x2; // Linux PROT_* — 0x4 is PROT_EXEC! The prior
-// 0x4 made every UAR mapping read+exec and the doorbell write SIGSEGV'd.
+const PROT_WRITE: i32 = 0x2;
+#[allow(dead_code)]
 const PROT_EXEC: i32 = 0x4;
 const MAP_SHARED: i32 = 0x1;
 const MAP_FAILED: isize = -1;
@@ -514,9 +519,6 @@ impl AlignedBuf {
     fn wr32be(&self, off: usize, v: u32) {
         unsafe { (self.ptr.add(off) as *mut u32).write_unaligned(v.to_be()) }
     }
-    fn wr32(&self, off: usize, v: u32) {
-        unsafe { (self.ptr.add(off) as *mut u32).write_unaligned(v) }
-    }
     fn rd32(&self, off: usize) -> u32 {
         unsafe { (self.ptr.add(off) as *const u32).read_unaligned() }
     }
@@ -528,9 +530,6 @@ impl AlignedBuf {
     }
     fn rd8(&self, off: usize) -> u8 {
         unsafe { *self.ptr.add(off) }
-    }
-    fn memset(&self, off: usize, len: usize, v: u8) {
-        unsafe { std::ptr::write_bytes(self.ptr.add(off), v, len) }
     }
 }
 
@@ -588,10 +587,10 @@ impl UvContext {
             Ok(p) => p.to_string_lossy().into_owned(),
             Err(_) => {
                 fn linux_major(dev: u64) -> u32 {
-                    (((dev >> 8) & 0xfff) | (((dev >> 32) & 0xffff_f000_u64))) as u32
+                    ((dev >> 8) & 0xfff | ((dev >> 32) & 0xffff_f000_u64)) as u32
                 }
                 fn linux_minor(dev: u64) -> u32 {
-                    (((dev & 0xff) | ((dev >> 12) & 0xffff_f00_u64))) as u32
+                    ((dev & 0xff) | ((dev >> 12) & 0xfff_ff00_u64)) as u32
                 }
                 let sysfs = std::fs::read_to_string(format!(
                     "/sys/class/infiniband/{dev_name}/dev"
@@ -1027,7 +1026,7 @@ impl UvCq {
         // syndrome@0x33, s_wqe_opcode_qpn@0x34 (mlx5dv.h)
         let syndrome = self.buf.rd8(slot + 0x33) as u32
             | (self.buf.rd8(slot + 0x32) as u32) << 8
-            | (self.buf.rd32be(slot + 0x34) as u32) << 16;
+            | self.buf.rd32be(slot + 0x34) << 16;
         let imm = self.buf.rd32be(slot + CQE_IMM);
         let wc = match opcode {
             CQE_RESP_WR_IMM => {
@@ -1166,6 +1165,10 @@ pub struct UvQp {
     bf_reg: *mut u8,
     bf_buf_size: usize,
     bf_offset: usize,
+    /// The kernel-assigned UAR page number — part of the QP context the
+    /// port mirrors for the ABI record; the data path doorbells through
+    /// bf_reg, never through this. Kept as documentation, not dead weight.
+    #[allow(dead_code)]
     uar_uuarn: u32,
 }
 
@@ -1320,6 +1323,9 @@ impl UvQp {
         Ok(())
     }
 
+    // The ModifyQp builders follow ibv_modify_qp's C idiom: default-init then
+    // per-transition field assignment (the mask accumulates per state).
+    #[allow(clippy::field_reassign_with_default)]
     pub fn to_init(&mut self, ctx: &UvContext, port: u8) -> Result<(), RingError> {
         let mut mq = ModifyQp::default();
         mq.qp_handle = self.handle;
@@ -1332,6 +1338,9 @@ impl UvQp {
         Self::modify(ctx, &mq)
     }
 
+    // The ModifyQp builders follow ibv_modify_qp's C idiom: default-init then
+    // per-transition field assignment (the mask accumulates per state).
+    #[allow(clippy::field_reassign_with_default)]
     pub fn to_rtr(
         &mut self,
         ctx: &UvContext,
@@ -1359,6 +1368,9 @@ impl UvQp {
         Self::modify(ctx, &mq)
     }
 
+    // The ModifyQp builders follow ibv_modify_qp's C idiom: default-init then
+    // per-transition field assignment (the mask accumulates per state).
+    #[allow(clippy::field_reassign_with_default)]
     pub fn to_rts(&mut self, ctx: &UvContext) -> Result<(), RingError> {
         let mut mq = ModifyQp::default();
         mq.qp_handle = self.handle;
@@ -1464,7 +1476,7 @@ impl UvQp {
         // for the cross-process success-CQE suppression. lkey = the real MR,
         // addr = the registered buffer. dseg #1 stays zeroed (rq_wqe_shift
         // 5 = two 16B slots).
-        self.wq.wr32be(idx + 0, byte_count);
+        self.wq.wr32be(idx, byte_count);
         self.wq.wr32be(idx + 4, lkey);
         unsafe {
             (self.wq.ptr.add(idx + 8) as *mut u64).write_unaligned(local_addr.to_be());

@@ -56,7 +56,7 @@ fn cu_state() -> &'static CuState {
             fn dlopen(path: *const std::ffi::c_char, flags: i32) -> *mut std::ffi::c_void;
             fn dlsym(handle: *mut std::ffi::c_void, name: *const std::ffi::c_char) -> *mut std::ffi::c_void;
         }
-        let lib = dlopen(b"libcuda.so.1\0".as_ptr().cast(), 2 /* RTLD_NOW */);
+        let lib = dlopen(c"libcuda.so.1".as_ptr(), 2 /* RTLD_NOW */);
         if lib.is_null() {
             return CuState::Unavailable("dlopen libcuda.so.1 failed".into());
         }

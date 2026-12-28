@@ -190,23 +190,6 @@ struct Record {
     gid: [u8; 16],
 }
 
-impl Record {
-    fn ring_only(qpn: u32, gid_idx: u32, rkey_data: u32, rkey_stage: u32, rkey_ack: u32, gid: [u8; 16]) -> Self {
-        Record {
-            qpn,
-            gid_idx,
-            rkey_data,
-            rkey_stage,
-            rkey_ack,
-            rkey_a2a_stage_fwd: 0,
-            rkey_a2a_stage_rev: 0,
-            rkey_ack_a2a_fwd: 0,
-            rkey_ack_a2a_rev: 0,
-            gid,
-        }
-    }
-}
-
 fn encode_record(r: &Record) -> Vec<u8> {
     let mut b = Vec::with_capacity(56);
     b.extend_from_slice(&REC_MAGIC.to_le_bytes());
@@ -350,13 +333,10 @@ struct A2aState {
 /// segments in post order (header first, then payload).
 struct A2aRecv {
     consumed: u64,
-    /// the next expected segment index (mirrors the sender's counter)
-    next_idx: u64,
     pending: Option<A2aPending>,
 }
 
 struct A2aPending {
-    payload_segs: u32,
     frame: Vec<u8>,
     filled: usize,
     segs_done: u64,
@@ -613,13 +593,13 @@ impl crate::alltoall::A2aWire for UvWire {
         loop {
             self.harvest().map_err(|e| A2aError(e.to_string()))?;
             self.a2a_post_reports().map_err(|e| A2aError(e.to_string()))?;
-            let rep_busy = self.a2a.as_ref().map_or(false, |s| {
+            let rep_busy = self.a2a.as_ref().is_some_and(|s| {
                 s.rep_busy_sq.iter().any(|b| *b) || s.rep_busy_pq.iter().any(|b| *b)
             });
             let busy = self.outstanding > 0 || self.ack_busy.iter().any(|b| *b) || rep_busy;
             if !busy {
                 self.harvest().map_err(|e| A2aError(e.to_string()))?;
-                let rep_busy = self.a2a.as_ref().map_or(false, |s| {
+                let rep_busy = self.a2a.as_ref().is_some_and(|s| {
                     s.rep_busy_sq.iter().any(|b| *b) || s.rep_busy_pq.iter().any(|b| *b)
                 });
                 if !(self.outstanding > 0 || self.ack_busy.iter().any(|b| *b) || rep_busy) {
@@ -1152,8 +1132,8 @@ impl UvWire {
                 pred_csm_fwd_rkey: 0,
                 next_seg_fwd: 0,
                 next_seg_rev: 0,
-                recv_pred: A2aRecv { consumed: 0, next_idx: 0, pending: None },
-                recv_succ: A2aRecv { consumed: 0, next_idx: 0, pending: None },
+                recv_pred: A2aRecv { consumed: 0, pending: None },
+                recv_succ: A2aRecv { consumed: 0, pending: None },
                 ready: Default::default(),
             });
         }
@@ -1884,7 +1864,6 @@ impl UvWire {
                     )));
                 }
                 recv.pending = Some(A2aPending {
-                    payload_segs: payload_segs as u32,
                     frame: vec![0u8; frame_bytes],
                     filled: 0,
                     segs_done: 1,
