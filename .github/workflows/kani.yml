@@ -44,7 +44,7 @@ permissions:
 
 jobs:
   tp-ring:
-    uses: smgglrs-ai/.github/.github/workflows/kani-matrix.yml@v1
+    uses: smgglrs-ai/.github/.github/workflows/kani-matrix.yml@v2
     with:
       package: tp-ring
       harness-dirs: src
