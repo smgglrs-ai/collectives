@@ -218,8 +218,8 @@ const QP_ALT_PATH: u32 = 1 << 14;
 const QP_MIN_RNR_TIMER: u32 = 1 << 15;
 const QP_SQ_PSN: u32 = 1 << 16;
 const QP_MAX_DEST_RD_ATOMIC: u32 = 1 << 17;
-#[allow(dead_code)]
-const QP_PATH_MIG_STATE: u32 = 1 << 18; // unused in our transitions
+#[allow(dead_code)] // ABI record: kernel-side mask bits, kept for the full attr-bitmap table
+const QP_PATH_MIG_STATE: u32 = 1 << 18;
 const QP_DEST_QPN: u32 = 1 << 20;
 
 const QPS_INIT: u8 = 1;
