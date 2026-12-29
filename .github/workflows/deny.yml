@@ -1,0 +1,45 @@
+# cargo-deny supply-chain gate (org #5's rung, adopted in the org #9
+# dependency versions sweep).
+#
+# Calls the org's reusable workflow (smgglrs-ai/.github/.github/workflows/
+# cargo-deny.yml@v4) with THIS REPO'S in-tree deny.toml (config input):
+# unlike the shared default (empty advisory ignore list), this tree
+# carries ONE tracked exception — RUSTSEC-2025-0141 (bincode
+# unmaintained, direct dep of the vendored nixl-sys, reachable only
+# through the opt-in nixl feature; no safe upgrade path — see
+# deny.toml for the full rationale). The yanked-pin and wildcard debt
+# the sweep audit found was FIXED, not ignored (commits cf3f4a7,
+# ab4c274).
+#
+# The --all-features default arguments gate the MAXIMAL graph: the nixl
+# build-dep chains (bincode, os_info, bindgen) ride in, so the opt-in
+# transport is supply-chain-gated too, not just the default uverbs
+# core.
+#
+# FAIL-CLOSED: any advisory/ban/license/source violation fails the job
+# (the one tracked ignore aside). An UNRUN gate is a vacuous pass —
+# this job runs on every push to main and every PR.
+name: cargo-deny Supply-Chain Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# The reusable workflow declares no concurrency group of its own, so this
+# caller owns it without deadlock risk (the kani-matrix @v2 lesson: never
+# duplicate the callee's group name).
+concurrency:
+  group: deny-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deny:
+    uses: smgglrs-ai/.github/.github/workflows/cargo-deny.yml@v4
+    with:
+      config: deny.toml
+    # No `policy-ref` override: with `config` set, the shared default is
+    # not checked out and policy-ref is unused.
