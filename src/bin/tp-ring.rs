@@ -70,7 +70,7 @@ fn parse_args() -> Args {
     let mut i = 0;
     while i < argv.len() {
         let arg = &argv[i];
-        let mut take = |i: &mut usize| -> String {
+        let take = |i: &mut usize| -> String {
             *i += 1;
             argv[*i].clone()
         };
@@ -147,7 +147,9 @@ fn main() {
         } else {
             wire.putbw_receiver().expect("putbw receiver");
         }
-        wire.flush_grace(2000);
+        // best-effort final-drain flush at exit: the gates have already
+        // passed, the result is intentionally discarded (peer teardown).
+        let _ = wire.flush_grace(2000);
         tp_ring::prof::dump(&format!("rank{}", args.rank));
         return;
     }
@@ -179,8 +181,9 @@ fn main() {
                 stats.segments_sent, stats.spins, fnv1a_f32_bits(&got)
             );
             // The peer may still be waiting on our final notifications —
-            // flush before exit (see NixlWire::flush_grace_inner).
-            wire.flush_grace(2000);
+            // flush before exit (see NixlWire::flush_grace_inner); the
+            // post-gate drain is best-effort, the result discarded.
+            let _ = wire.flush_grace(2000);
         } else {
             eprintln!(
                 "RING_RANK_FAIL rank={} world={} mismatches={}/{} first={:?}",
@@ -223,8 +226,9 @@ fn main() {
             2.0 * (args.world - 1) as f64 / args.world as f64 * bytes
         );
         // The peer may still be waiting on our final notifications —
-        // flush before exit (see NixlWire::flush_grace_inner).
-        wire.flush_grace(2000);
+        // flush before exit (see NixlWire::flush_grace_inner); the
+        // post-gate drain is best-effort, the result discarded.
+        let _ = wire.flush_grace(2000);
         tp_ring::prof::dump(&format!("rank{}", args.rank));
     }
 }

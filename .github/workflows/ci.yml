@@ -68,4 +68,4 @@ jobs:
       - name: check (nixl — the opt-in transport, stub-API fallback on the runner)
         run: cargo check --features nixl
       - name: clippy (nixl — the opt-in transport, stub-API fallback on the runner)
-        run: cargo clippy --features nixl --lib -- -D warnings -A clippy::manual_is_multiple_of -A clippy::manual_checked_ops -A clippy::type_complexity
+        run: cargo clippy --features nixl --all-targets -- -D warnings -A clippy::manual_is_multiple_of -A clippy::manual_checked_ops -A clippy::type_complexity
