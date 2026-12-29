@@ -20,33 +20,6 @@ byte-identical here.
 
 ## Open entries
 
-### D0 — style surface debt (fmt + clippy allow-list + the bin drivers)
-
-- **WHAT**: (a) no `cargo fmt --check` gate: 400+ fmt sites across the
-  crate (including the `#[kani::proof]` regions in alltoall.rs) plus the
-  vendored nixl-sys (which must never be reformatted — upstream pin);
-  (b) the clippy gate carries three allow classes
-  (`manual_is_multiple_of`, `manual_checked_ops`, `type_complexity`) over
-  verified arithmetic (`max_chunk_elems`'s `elems % n`, the driver's
-  `rs_idx % slots` gating, `alltoall.rs`'s `row_elems` contract line) and
-  three per-fn allows in uverbs.rs (the `ibv_modify_qp` C idiom) plus two
-  per-item ABI-record allows (`PROT_*`, `uar_uuarn`); (c) the BIN
-  drivers (`src/bin/*` — GB10 gate/bench runners) carry 39 recorded
-  style findings (transmute annotations, while-let forms, CString,
-  div_ceil...), none behavioral. The LIB surface is clean at the
-  uverbs default since the 0b6625d burn-down (18 sites fixed/deleted).
-- **WHY deferred**: the crate was never fmt/clippy-gated in tempura (no
-  such CI); the extraction landed it byte-faithfully and the default-flip
-  round only burned down what the strict gate now covers (the lib).
-- **HOLDING GATE**: clippy `-D warnings` on the lib + ring test fails on
-  everything EXCEPT the recorded classes (new regressions still fail
-  CI); the bins compile on every push; `cargo test` gates semantics.
-- **TRIGGER**: the ruling's fabric re-gates on the GB10s (the natural
-  moment to touch the bin drivers), a dedicated style pass, or the first
-  feature round that touches the flagged lines anyway.
-- **ADDED**: 2026-12-26 (org #7 extraction); BURNED DOWN 2026-12-28 (the
-  lib's 18 sites at the default flip; this entry is the remainder).
-
 ### D1 — `allgather_schedule_fixed_dims_partition` (src/schedule.rs)
 
 - **WHAT**: the allgather schedule's partition property over fixed dims
@@ -96,4 +69,50 @@ byte-identical here.
 
 ## Closed
 
-(migrate entries here with the closing round/date)
+### D0 — style surface debt (fmt + clippy allow-list + the bin drivers)
+
+RETIRED 2026-12-29 by the org #10 class-1 round (the entry's own named
+trigger: "a dedicated style pass"). Commit-by-commit, each with the
+battery after:
+
+- **fmt** (`c5db9f0`): `cargo fmt -p tp-ring` reflowed **189 rustfmt
+  hunks = 1262 insertions / 506 deletions across 13 files**
+  (measurement: rustfmt `--check` hunk count at the round's baseline;
+  git diffstat for the lines). The original "400+ sites" figure in this
+  entry was an unmethodized estimate from the tempura-era accounting —
+  no measurement method was recorded for it, and per-hunk counting
+  (rustfmt's own unit) gives 189; the two counts are not in conflict so
+  much as the old figure was unverifiable. The vendored nixl-sys was
+  never touched (upstream pin; fmt scoped with `-p tp-ring`). The
+  `cargo fmt --check -p tp-ring` CI gate replaces the NOTE placeholder.
+- **clippy** (`c929c74`, `fb255e0`): the 39 recorded bin-driver style
+  findings all fixed (tp-uv x9, tp-uvring x1, tp-uv-ctx x5, tp-uv-gpu
+  x9, tp-uv-coh x15 — the D0(c) census, re-measured this round and
+  matching exactly), plus 4 findings on the nixl-gated tp-ring bin that
+  escaped BOTH gates (required-features gap, closed: the nixl clippy
+  arm is now `--all-targets`). ZERO semantic changes — every fix an
+  equivalence transform. The 18 lib sites named in the entry's WHAT(b)
+  were ALREADY burned down at the 0b6625d default-flip round
+  (2026-12-28) — this round carried no lib clippy work; that number is
+  recorded as closed there, not here.
+- **dead code** (`f9eba22` + the removals riding the clippy commits):
+  the ctx bin's two dead CUDA API-table slots, NixlWire's unread
+  `slots` field, and the redundant `UvContext.dev_name` allow deleted;
+  every standing `#[allow]` now carries its recorded rationale at the
+  site (7 uverbs ABI-record constants documented, 4 struct-Cu
+  type_complexity tables documented, 2 redundant allows removed).
+  The three recorded classes stay by design: the ci.yml `-A` classes
+  over verified arithmetic, the three `ibv_modify_qp` per-fn allows,
+  the `PROT_*`/`uar_uuarn` ABI-record pair.
+- **unused deps**: clean bill — the pure-std core and the uverbs
+  default are zero-dep; the one optional dep (nixl-sys) is
+  feature-gated and used.
+- **docs**: this retirement; AGENTS.md CI section updated; the round
+  entry in docs/status/current.md.
+
+**Verification**: ring gates 10/10 + lib unit gates 17/17 bit-exact vs
+`ring_reference` after every commit (the tripwire never tripped); the
+Kani matrix re-run on fishtank after the fmt pass touched the
+`#[kani::proof]` regions (6/6 runnable harnesses — result recorded in
+the round status entry); clippy `-D warnings` green on all three
+feature arms beyond the three recorded classes.

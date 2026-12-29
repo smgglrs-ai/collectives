@@ -1,5 +1,62 @@
 # collectives status
 
+## 2026-12-29 — the org #10 class-1 quality round (the D0 burn-down)
+
+The dedicated style pass — D0's own named trigger (org
+[#10](https://github.com/smgglrs-ai/org/issues/10), the owner's
+2026-12-29 standing-round-class directive). D0 is RETIRED
+(docs/verification-debt.md); the style surface is fully gated.
+
+- **fmt** (`c5db9f0`): `cargo fmt -p tp-ring` — **189 rustfmt hunks =
+  1262+/506− across 13 files** (hunk count via `rustfmt --check` at the
+  round baseline; the original "400+ sites" figure was an unmethodized
+  estimate — see the D0 retirement for the reconciliation). The
+  `#[kani::proof]` regions in alltoall.rs were reflowed
+  token-for-token; the vendored nixl-sys untouched (upstream pin; fmt
+  scoped `-p`). The `cargo fmt --check -p tp-ring` CI gate replaces
+  the NOTE placeholder.
+- **clippy** (`c929c74` + `fb255e0`): the 39 D0(c) bin-driver findings
+  burned down (tp-uv x9, tp-uvring x1, tp-uv-ctx x5, tp-uv-gpu x9,
+  tp-uv-coh x15 — re-measured, matching the recorded census exactly),
+  plus 4 findings on the nixl-gated tp-ring bin that escaped BOTH
+  gates (required-features gap, closed: the nixl clippy arm is now
+  `--all-targets`). Zero semantic changes — every fix an equivalence
+  transform (the commit bodies name each). The 18 lib sites named in
+  D0(b) were already paid at the 0b6625d default-flip round.
+- **dead code** (`f9eba22` + removals riding the clippy commits): the
+  ctx bin's two dead CUDA API-table slots, NixlWire's unread `slots`
+  field, the redundant `UvContext.dev_name` allow deleted; every
+  standing `#[allow]` carries its recorded rationale at the site (7
+  uverbs ABI-record constants, 4 struct-Cu tables documented; 2
+  redundant allows removed). The three recorded classes stay by
+  design.
+- **unused deps**: clean bill — the pure-std core and uverbs default
+  are zero-dep; the one optional dep (nixl-sys) is feature-gated and
+  used. No commit (nothing to fix).
+- **Kani matrix re-verified on fishtank BEFORE push** (the fmt touched
+  the proof regions; `scripts/r33-kani-style-round.sh`, args matching
+  kani.yml: `--lib --no-default-features`, singleton `--harness`
+  shards, ulimit -v 32G + timeout 900 each): **6/6 green —
+  kani_arrival_classify 0.08s, kani_own_roundtrip 0.04s,
+  kani_expert_block_partition 6.60s, kani_fill_frame_layout 1.94s,
+  chunk_range_bounds 0.09s, chunk_range_partition_symbolic_elems
+  0.32s**. The 3 skips stay tracked debt (D1/D2/D3) with their holding
+  gates. Fishtank run on the host-default Kani 0.69.0; the CI matrix
+  pins 0.67.0 and runs on the push (the authoritative pinned-version
+  verdict).
+- **Tripwire**: ring gates 10/10 + lib unit gates 17/17 bit-exact vs
+  `ring_reference` after every commit — zero numeric movement.
+
+**v0.2.1 tagged** (the first SRC change past v0.2.0 — origin's 5
+interim commits were CI/supply-chain only): consumers pinning `v0.2.0`
+(tempura, dashi) get the identical semantics; the re-pins belong to
+those repos' own rounds (obligation recorded on org #10).
+
+Battery per commit: fmt clean; clippy `-D warnings` green on default
+`--all-targets`, nixl `--all-targets`, and the pure-std core (beyond
+the three recorded classes); `cargo test` 27/0; core/bins/nixl checks
+green.
+
 ## 2026-12-29 — the org #9 dependency-versions sweep round
 
 The audit + hardening round for the supply chain (org

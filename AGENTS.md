@@ -70,11 +70,14 @@ A runaway harness must die at the cap, never threaten the box.
 
 ## CI
 
-- `ci.yml`: clippy `-D warnings` on the default arm (three recorded
-  allow classes over verified arithmetic — the rest of the style surface,
-  fmt included, is tracked debt D0 in docs/verification-debt.md) +
+- `ci.yml`: fmt (`--check -p tp-ring` — the vendored nixl-sys, a
+  separate workspace member, is never reformatted) + clippy
+  `-D warnings` on ALL targets at the default arm AND the nixl arm
+  (three recorded allow classes over verified arithmetic; the style
+  surface is fully gated since the org #10 class-1 round — D0 retired,
+  every standing `#[allow]` carries its rationale at the site) +
   `cargo test` (default — the ring gates) + `cargo check` for the
-  uverbs/nixl/combined feature arms. No soft mode on what's gated.
+  pure-std core and the GB10 bin drivers. No soft mode on what's gated.
 - `kani.yml`: the org reusable `kani-matrix.yml@v1` — plan (grep-enumerate
   + shard, refuses empty/vacuous) + verify (singleton shards). Coverage
   is claimed ONLY after a green run (an UNRUN harness is a vacuous pass).
