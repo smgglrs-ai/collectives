@@ -1,5 +1,47 @@
 # collectives status
 
+## 2026-12-29 — the 9b99↔d33b fabric-pair baseline (the uverbs putbw/bidi measurement round)
+
+The never-measured third fabric pair, as prep for tempura's Mistral Flash
+TP=3 arc (tempura
+[#53](https://github.com/smgglrs-ai/tempura/issues/53) — the record with
+all tables + methodology:
+[issuecomment-8201441582](https://github.com/smgglrs-ai/tempura/issues/53#issuecomment-8201441582)).
+Measurement-only round: the tree is v0.2.1 (`e8aeefc`) untouched, both
+nodes built byte-identical `tp-uv` binaries (md5 `efe08f1f…`), the
+spike's `pair-server`/`bw` protocol with 3 stability runs per shape.
+
+- **The pair HOLDS the TP=3 fabric budget**: uni uverbs putbw
+  **11.69-12.13 GB/s** at the standing 256-KiB shape (3/3 clean;
+  64-KiB 11.06-11.44 3/3), inside the recorded 9b99↔a772 class
+  (11.63-12.0). Bidi runs BOTH directions at the full uni ceiling
+  concurrently (max-of-pair 11.52-11.53, combined 22.8-23.0 GB/s
+  conservative — the half-duplex wall refuted on this pair too).
+  Decode-class 4-KiB: 3.8-4.0 GB/s at ~1.0 µs/post (vs the nixl putbw
+  class ~0.6 GB/s); small-write completion p50 3.5 µs (64 B) / 4.0 µs
+  (4 KiB) — at or below the recorded pair.
+- **OPERATIONAL FINDING (load-bearing for d33b): the pair-server's
+  default 0-length RWQE sink is a defect against d33b's responder** —
+  it nondeterministically kills fresh QPs with `mlx5_0/1: QP nnn error:
+  local length error` (REM_INV_REQ-class freeze, the requester frozen
+  without send CQEs; dmesg-confirmed). The standing shape failed 2/2
+  legs at sink=0, 0/6 at `UV_RWQE_LEN=16777216`. Any tp-uv run against
+  d33b MUST set a real sink length (libibverbs posture — the code
+  comment's "prime suspect" is confirmed). a772's recorded runs
+  tolerated the default: the responders differ.
+- **The spike's R1/R2 anomaly classes reproduce at out-of-envelope
+  shapes** (≥1-MiB whole-buffer imm writes, beyond UvWire's
+  by-construction 256-KiB cap): responder length-error kills (16 MiB
+  3/3, 2 MiB 2/3) and withheld-completion tails (1 MiB 3/3 client-side
+  with the wire clean at 11.55-11.95 GB/s server-side). The 256-KiB cap
+  stands validated as load-bearing. Raw logs: `/tmp/opencode/
+  uvpair-9b99-d33b/` on 9b99 (pre-fix run at `…-rwqe0`), drained from
+  the nodes at round close per the d33b stream-don't-store rule.
+- The pair-map: measured {9b99↔a772, 9b99↔d33b}, **missing
+  {a772↔d33b}** (the 10.23.0.0/31 rail — a ~15-minute round once the
+  byte-gate releases a772; same protocol, `UV_RWQE_LEN` set from the
+  start).
+
 ## 2026-12-29 — the org #10 class-1 quality round (the D0 burn-down)
 
 The dedicated style pass — D0's own named trigger (org
