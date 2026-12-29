@@ -54,8 +54,14 @@ fn main() {
     match a1.as_str() {
         "server" => {
             let dev = std::env::args().nth(2).unwrap_or_else(|| "mlx5_0".into());
-            let port: u16 = std::env::args().nth(3).and_then(|s| s.parse().ok()).unwrap_or(TCP_PORT);
-            let buf_mb: usize = std::env::args().nth(4).and_then(|s| s.parse().ok()).unwrap_or(BUF_MB);
+            let port: u16 = std::env::args()
+                .nth(3)
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(TCP_PORT);
+            let buf_mb: usize = std::env::args()
+                .nth(4)
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(BUF_MB);
             server(&dev, port, buf_mb, Alloc::from_args());
         }
         "selftest" => {
@@ -65,9 +71,18 @@ fn main() {
         }
         "run" => {
             let peer = std::env::args().nth(2).expect("peer ip");
-            let port: u16 = std::env::args().nth(3).and_then(|s| s.parse().ok()).unwrap_or(TCP_PORT);
-            let msg: usize = std::env::args().nth(4).and_then(|s| s.parse().ok()).unwrap_or(MSG);
-            let total_mb: u64 = std::env::args().nth(5).and_then(|s| s.parse().ok()).unwrap_or(TOTAL_MB);
+            let port: u16 = std::env::args()
+                .nth(3)
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(TCP_PORT);
+            let msg: usize = std::env::args()
+                .nth(4)
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(MSG);
+            let total_mb: u64 = std::env::args()
+                .nth(5)
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(TOTAL_MB);
             run(&peer, port, msg, total_mb, Alloc::from_args());
         }
         _ => {
@@ -95,7 +110,17 @@ struct Cu {
     module_load_data: unsafe extern "C" fn(*mut u64, *const u8) -> i32,
     module_get_function: unsafe extern "C" fn(*mut u64, u64, *const u8) -> i32,
     launch_kernel: unsafe extern "C" fn(
-        u64, u32, u32, u32, u32, u32, u32, u32, u64, *mut *mut u8, *mut *mut u8,
+        u64,
+        u32,
+        u32,
+        u32,
+        u32,
+        u32,
+        u32,
+        u32,
+        u64,
+        *mut *mut u8,
+        *mut *mut u8,
     ) -> i32,
     stream_sync: unsafe extern "C" fn(u64) -> i32,
     host_register: unsafe extern "C" fn(*mut std::ffi::c_void, usize, u32) -> i32,
@@ -151,7 +176,10 @@ fn cu_open() -> Cu {
     unsafe {
         extern "C" {
             fn dlopen(path: *const std::ffi::c_char, flags: i32) -> *mut std::ffi::c_void;
-            fn dlsym(handle: *mut std::ffi::c_void, name: *const std::ffi::c_char) -> *mut std::ffi::c_void;
+            fn dlsym(
+                handle: *mut std::ffi::c_void,
+                name: *const std::ffi::c_char,
+            ) -> *mut std::ffi::c_void;
         }
         let lib = dlopen(b"libcuda.so.1\0".as_ptr().cast(), 2 /* RTLD_NOW */);
         if lib.is_null() {
@@ -159,7 +187,10 @@ fn cu_open() -> Cu {
         }
         fn sym(
             lib: *mut std::ffi::c_void,
-            dlsym: unsafe extern "C" fn(*mut std::ffi::c_void, *const std::ffi::c_char) -> *mut std::ffi::c_void,
+            dlsym: unsafe extern "C" fn(
+                *mut std::ffi::c_void,
+                *const std::ffi::c_char,
+            ) -> *mut std::ffi::c_void,
             names: &[&str],
         ) -> *mut std::ffi::c_void {
             for n in names {
@@ -182,8 +213,14 @@ fn cu_open() -> Cu {
             _lib: lib,
             init: tfn!(unsafe extern "C" fn(i32) -> i32, ["cuInit"]),
             device_get: tfn!(unsafe extern "C" fn(*mut i32, i32) -> i32, ["cuDeviceGet"]),
-            device_name: tfn!(unsafe extern "C" fn(*mut u8, i32, i32) -> i32, ["cuDeviceGetName"]),
-            device_attr: tfn!(unsafe extern "C" fn(*mut i32, i32, i32) -> i32, ["cuDeviceGetAttribute"]),
+            device_name: tfn!(
+                unsafe extern "C" fn(*mut u8, i32, i32) -> i32,
+                ["cuDeviceGetName"]
+            ),
+            device_attr: tfn!(
+                unsafe extern "C" fn(*mut i32, i32, i32) -> i32,
+                ["cuDeviceGetAttribute"]
+            ),
             ctx_create: tfn!(
                 unsafe extern "C" fn(*mut u64, u32, i32) -> i32,
                 ["cuCtxCreate", "cuCtxCreate_v4", "cuCtxCreate_v2"]
@@ -213,7 +250,19 @@ fn cu_open() -> Cu {
                 ["cuModuleGetFunction"]
             ),
             launch_kernel: tfn!(
-                unsafe extern "C" fn(u64, u32, u32, u32, u32, u32, u32, u32, u64, *mut *mut u8, *mut *mut u8) -> i32,
+                unsafe extern "C" fn(
+                    u64,
+                    u32,
+                    u32,
+                    u32,
+                    u32,
+                    u32,
+                    u32,
+                    u32,
+                    u64,
+                    *mut *mut u8,
+                    *mut *mut u8,
+                ) -> i32,
                 ["cuLaunchKernel"]
             ),
             stream_sync: tfn!(unsafe extern "C" fn(u64) -> i32, ["cuStreamSynchronize"]),
@@ -345,7 +394,10 @@ impl Gpu {
             }
             Alloc::Managed => {
                 let mut b = 0u64;
-                cu_check(unsafe { (cu.mem_alloc_managed)(&mut b, buf_len, 1) }, "cuMemAllocManaged");
+                cu_check(
+                    unsafe { (cu.mem_alloc_managed)(&mut b, buf_len, 1) },
+                    "cuMemAllocManaged",
+                );
                 b
             }
             Alloc::Host | Alloc::HostRegistered => {
@@ -357,14 +409,24 @@ impl Gpu {
                 if alloc == Alloc::HostRegistered {
                     // flags: CU_MEMHOSTREGISTER_DEVICEMAP(0x2)|PORTABLE(0x1)? —
                     // 0x2 alone suffices for GPU access.
-                    cu_check(unsafe { (cu.host_register)(p, buf_len, 0x2) }, "cuMemHostRegister");
+                    cu_check(
+                        unsafe { (cu.host_register)(p, buf_len, 0x2) },
+                        "cuMemHostRegister",
+                    );
                 }
                 let mut dp = 0u64;
                 if alloc == Alloc::HostRegistered {
-                    cu_check(unsafe { (cu.host_get_device_ptr)(&mut dp, p, 0) }, "cuMemHostGetDevicePointer");
+                    cu_check(
+                        unsafe { (cu.host_get_device_ptr)(&mut dp, p, 0) },
+                        "cuMemHostGetDevicePointer",
+                    );
                 }
                 // leak the box into our holder; kernel uses the VA directly
-                let ret = if alloc == Alloc::HostRegistered { dp } else { p as u64 };
+                let ret = if alloc == Alloc::HostRegistered {
+                    dp
+                } else {
+                    p as u64
+                };
                 host_store = Some(v);
                 ret
             }
@@ -394,12 +456,29 @@ impl Gpu {
         // cuModuleLoadData parses the image until NUL — a plain &str is NOT
         // nul-terminated (the rc=218 found on the GB10).
         let image = format!("{PTX}\0");
-        cu_check(unsafe { (cu.module_load_data)(&mut module, image.as_ptr()) }, "cuModuleLoadData");
+        cu_check(
+            unsafe { (cu.module_load_data)(&mut module, image.as_ptr()) },
+            "cuModuleLoadData",
+        );
         let mut f_sum = 0u64;
         let mut f_fill = 0u64;
-        cu_check(unsafe { (cu.module_get_function)(&mut f_sum, module, b"sum64\0".as_ptr()) }, "GetFunction(sum64)");
-        cu_check(unsafe { (cu.module_get_function)(&mut f_fill, module, b"fill64\0".as_ptr()) }, "GetFunction(fill64)");
-        Gpu { cu, buf, buf_len, out, f_sum, f_fill, _host: host_store }
+        cu_check(
+            unsafe { (cu.module_get_function)(&mut f_sum, module, b"sum64\0".as_ptr()) },
+            "GetFunction(sum64)",
+        );
+        cu_check(
+            unsafe { (cu.module_get_function)(&mut f_fill, module, b"fill64\0".as_ptr()) },
+            "GetFunction(fill64)",
+        );
+        Gpu {
+            cu,
+            buf,
+            buf_len,
+            out,
+            f_sum,
+            f_fill,
+            _host: host_store,
+        }
     }
 
     /// The composite leg: reg_mr already pinned these pages (mlx5), now ask
@@ -419,14 +498,20 @@ impl Gpu {
                 }
             })
             .unwrap_or(0x2);
-        let rc = unsafe { (self.cu.host_register)(self.buf as *mut std::ffi::c_void, self.buf_len, flags) };
+        let rc = unsafe {
+            (self.cu.host_register)(self.buf as *mut std::ffi::c_void, self.buf_len, flags)
+        };
         if rc != 0 {
             return Err(rc);
         }
         let mut dp = 0u64;
-        let rc3 = unsafe { (self.cu.host_get_device_ptr)(&mut dp, self.buf as *mut std::ffi::c_void, 0) };
+        let rc3 =
+            unsafe { (self.cu.host_get_device_ptr)(&mut dp, self.buf as *mut std::ffi::c_void, 0) };
         if rc3 == 0 && dp != 0 && dp != self.buf {
-            println!("HOST-REGISTER: device ptr {dp:#x} != host va {:#x} — using the device ptr", self.buf);
+            println!(
+                "HOST-REGISTER: device ptr {dp:#x} != host va {:#x} — using the device ptr",
+                self.buf
+            );
             // NOTE: can't reassign self.buf (shared with the RDMA side); the
             // run() flow must use gpu_buf_for_kernel() below.
         }
@@ -440,7 +525,8 @@ impl Gpu {
     /// differs from the host VA.
     fn buf_for_kernel(&self) -> u64 {
         let mut dp = 0u64;
-        let rc = unsafe { (self.cu.host_get_device_ptr)(&mut dp, self.buf as *mut std::ffi::c_void, 0) };
+        let rc =
+            unsafe { (self.cu.host_get_device_ptr)(&mut dp, self.buf as *mut std::ffi::c_void, 0) };
         if rc == 0 && dp != 0 {
             dp
         } else {
@@ -458,13 +544,28 @@ impl Gpu {
         ];
         cu_check(
             unsafe {
-                (self.cu.launch_kernel)(self.f_sum, 1, 1, 1, 1, 1, 1, 0, 0, params.as_mut_ptr(), std::ptr::null_mut())
+                (self.cu.launch_kernel)(
+                    self.f_sum,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    0,
+                    0,
+                    params.as_mut_ptr(),
+                    std::ptr::null_mut(),
+                )
             },
             "launch(sum64)",
         );
         cu_check(unsafe { (self.cu.stream_sync)(0) }, "sync(sum64)");
         let mut v = 0u64;
-        cu_check(unsafe { (self.cu.memcpy_dtoh)(&mut v as *mut u64 as *mut u8, self.out, 8) }, "DtoH(sum)");
+        cu_check(
+            unsafe { (self.cu.memcpy_dtoh)(&mut v as *mut u64 as *mut u8, self.out, 8) },
+            "DtoH(sum)",
+        );
         v
     }
 
@@ -477,7 +578,19 @@ impl Gpu {
         ];
         cu_check(
             unsafe {
-                (self.cu.launch_kernel)(self.f_fill, 1, 1, 1, 1, 1, 1, 0, 0, params.as_mut_ptr(), std::ptr::null_mut())
+                (self.cu.launch_kernel)(
+                    self.f_fill,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    0,
+                    0,
+                    params.as_mut_ptr(),
+                    std::ptr::null_mut(),
+                )
             },
             "launch(fill64)",
         );
@@ -515,7 +628,8 @@ fn tcp_send_u64(s: &mut TcpStream, v: u64) {
 
 /// fill64 writes k+8i at cell i; sum64 sums cells. Both mod 2^64.
 fn expected_sum_wrapping(n: u64, k: u64) -> u64 {
-    n.wrapping_mul(k).wrapping_add(8u64.wrapping_mul(n.saturating_sub(1).saturating_mul(n) / 2))
+    n.wrapping_mul(k)
+        .wrapping_add(8u64.wrapping_mul(n.saturating_sub(1).saturating_mul(n) / 2))
 }
 
 // ---- shared RDMA-side setup -----------------------------------------------------
@@ -534,7 +648,11 @@ struct Side {
 fn setup_side(dev: &str, gpu_buf: u64, buf_len: usize) -> Side {
     let ctx = UvContext::open(dev).expect("open ctx");
     let port = ctx.query_port(PORT_NUM).expect("query_port");
-    let (lkey, rkey) = match ctx.reg_mr(gpu_buf as *mut u8, buf_len, ACCESS_LOCAL_WRITE | ACCESS_REMOTE_WRITE) {
+    let (lkey, rkey) = match ctx.reg_mr(
+        gpu_buf as *mut u8,
+        buf_len,
+        ACCESS_LOCAL_WRITE | ACCESS_REMOTE_WRITE,
+    ) {
         Ok((_mr, l, r)) => {
             println!("REG cuda-mr OK: lkey={l} rkey={r} va={gpu_buf:#x} len={buf_len}");
             (l, r)
@@ -546,7 +664,16 @@ fn setup_side(dev: &str, gpu_buf: u64, buf_len: usize) -> Side {
     let mut qp = UvQp::create(&ctx, &cq, 64, 0).expect("qp");
     qp.to_init(&ctx, PORT_NUM).expect("INIT");
     let (gid_idx, _gid) = ctx.pick_gid(PORT_NUM, port.gid_tbl_len).expect("gid");
-    Side { ctx, _comp: comp, cq, qp, lkey, rkey, va: gpu_buf, gid_idx: gid_idx as u8 }
+    Side {
+        ctx,
+        _comp: comp,
+        cq,
+        qp,
+        lkey,
+        rkey,
+        va: gpu_buf,
+        gid_idx: gid_idx as u8,
+    }
 }
 
 fn send_record(s: &mut TcpStream, qpn: u32, rkey: u32, va: u64, gid: [u8; 16]) {
@@ -600,9 +727,16 @@ fn ship_all(side: &mut Side, peer_va: u64, peer_rkey: u32, buf_len: usize) {
 
 fn selftest() {
     let buf_len = 64 * 1024 * 1024;
-    for strat in [Alloc::Device, Alloc::Managed, Alloc::Host, Alloc::HostRegistered] {
+    for strat in [
+        Alloc::Device,
+        Alloc::Managed,
+        Alloc::Host,
+        Alloc::HostRegistered,
+    ] {
         let tag = format!("SELFTEST {strat:?}");
-        let gpu = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Gpu::new(buf_len, strat))) {
+        let gpu = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            Gpu::new(buf_len, strat)
+        })) {
             Ok(g) => g,
             Err(_) => {
                 println!("{tag}: ALLOC FAILED");
@@ -619,17 +753,35 @@ fn selftest() {
             *v = i as u64;
         }
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            cu_check(unsafe { (gpu.cu.memcpy_htod)(gpu.buf, host.as_ptr() as *const u8, buf_len) }, "HtoD");
+            cu_check(
+                unsafe { (gpu.cu.memcpy_htod)(gpu.buf, host.as_ptr() as *const u8, buf_len) },
+                "HtoD",
+            );
             let s1 = gpu.sum(gpu.buf);
             let expect1 = (0..cells as u64).fold(0u64, |a, i| a.wrapping_add(i));
             let k = 0x1234_5678_9abc_def0u64;
             gpu.fill(gpu.buf, k);
             let mut back = vec![0u64; cells];
-            cu_check(unsafe { (gpu.cu.memcpy_dtoh)(back.as_mut_ptr() as *mut u8, gpu.buf, buf_len) }, "DtoH");
+            cu_check(
+                unsafe { (gpu.cu.memcpy_dtoh)(back.as_mut_ptr() as *mut u8, gpu.buf, buf_len) },
+                "DtoH",
+            );
             let expect2 = expected_sum_wrapping(n, k);
             let s2 = back.iter().fold(0u64, |a, v| a.wrapping_add(*v));
-            let cells_ok = back.iter().enumerate().filter(|(i, v)| **v == k.wrapping_add(8 * *i as u64)).count();
-            (s1 == expect1, s2 == expect2, s1, expect1, s2, expect2, cells_ok)
+            let cells_ok = back
+                .iter()
+                .enumerate()
+                .filter(|(i, v)| **v == k.wrapping_add(8 * *i as u64))
+                .count();
+            (
+                s1 == expect1,
+                s2 == expect2,
+                s1,
+                expect1,
+                s2,
+                expect2,
+                cells_ok,
+            )
         }));
         match r {
             Ok((sum_ok, fill_ok, s1, e1, s2, e2, cells_ok)) => println!(
@@ -659,7 +811,14 @@ fn server(dev: &str, tcp_port: u16, buf_mb: usize, alloc: Alloc) {
     send_record(&mut tcp, side.qp.qpn, side.rkey, side.va, gid);
     let (peer_qpn, peer_rkey, peer_va, peer_gid) = recv_record(&mut tcp);
     side.qp
-        .to_rtr(&mut side.ctx, peer_qpn, peer_gid, side.gid_idx, port.active_mtu, PORT_NUM)
+        .to_rtr(
+            &mut side.ctx,
+            peer_qpn,
+            peer_gid,
+            side.gid_idx,
+            port.active_mtu,
+            PORT_NUM,
+        )
         .expect("RTR");
     side.qp.to_rts(&mut side.ctx).expect("RTS");
     eprintln!("server: RTR/RTS done");
@@ -710,7 +869,14 @@ fn run(peer: &str, tcp_port: u16, msg: usize, total_mb: u64, alloc: Alloc) {
     let (peer_qpn, peer_rkey, peer_va, peer_gid) = recv_record(&mut tcp);
     send_record(&mut tcp, side.qp.qpn, side.rkey, side.va, gid);
     side.qp
-        .to_rtr(&mut side.ctx, peer_qpn, peer_gid, side.gid_idx, port.active_mtu, PORT_NUM)
+        .to_rtr(
+            &mut side.ctx,
+            peer_qpn,
+            peer_gid,
+            side.gid_idx,
+            port.active_mtu,
+            PORT_NUM,
+        )
         .expect("RTR");
     side.qp.to_rts(&mut side.ctx).expect("RTS");
     eprintln!("client: RTR/RTS done vs qpn {peer_qpn}");
@@ -756,14 +922,32 @@ fn run(peer: &str, tcp_port: u16, msg: usize, total_mb: u64, alloc: Alloc) {
         for i in 0..5u64 {
             // plain WRITE (no imm): the probe QPs are RQ-less
             side.qp
-                .post_write(&mut side.cq, None, side.va, side.lkey, msg as u32, peer_va, peer_rkey, i)
+                .post_write(
+                    &mut side.cq,
+                    None,
+                    side.va,
+                    side.lkey,
+                    msg as u32,
+                    peer_va,
+                    peer_rkey,
+                    i,
+                )
                 .expect("warm post");
             while side.cq.poll().expect("poll").is_none() {}
         }
         let t0 = Instant::now();
         for i in 0..iters {
             side.qp
-                .post_write(&mut side.cq, None, side.va, side.lkey, msg as u32, peer_va, peer_rkey, i)
+                .post_write(
+                    &mut side.cq,
+                    None,
+                    side.va,
+                    side.lkey,
+                    msg as u32,
+                    peer_va,
+                    peer_rkey,
+                    i,
+                )
                 .expect("post");
             while side.cq.poll().expect("poll").is_none() {}
         }

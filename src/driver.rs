@@ -764,14 +764,15 @@ mod tests {
                     .collect();
                 for r in 0..world as usize {
                     let (lo, hi) = crate::schedule::chunk_range(elems, r as u32, world);
-                    wires[r].fill_input(&|_rank, i| {
-                        if i >= lo && i < hi {
-                            contribs[r][i - lo]
-                        } else {
-                            0.0
-                        }
-                    })
-                    .unwrap();
+                    wires[r]
+                        .fill_input(&|_rank, i| {
+                            if i >= lo && i < hi {
+                                contribs[r][i - lo]
+                            } else {
+                                0.0
+                            }
+                        })
+                        .unwrap();
                 }
                 let wire_refs: Vec<&mut crate::mem::MemWire> = wires.iter_mut().collect();
                 let ctx_refs: Vec<&mut RingCtx> = ctxs.iter_mut().collect();
@@ -790,10 +791,7 @@ mod tests {
                 for r in 0..world as usize {
                     let mut out = vec![0f32; elems];
                     wires[r].copy_out(&mut out).unwrap();
-                    assert_eq!(
-                        out, expected[r],
-                        "AG world {world} elems {elems} rank {r}"
-                    );
+                    assert_eq!(out, expected[r], "AG world {world} elems {elems} rank {r}");
                 }
             }
         }
@@ -822,18 +820,23 @@ mod tests {
                 .collect();
             for r in 0..2 {
                 let (lo, hi) = crate::schedule::chunk_range(elems, r as u32, world);
-                wires[r].fill_input(&|_rank, i| {
-                    if i >= lo && i < hi {
-                        contribs[r][i - lo]
-                    } else {
-                        0.0
-                    }
-                })
-                .unwrap();
+                wires[r]
+                    .fill_input(&|_rank, i| {
+                        if i >= lo && i < hi {
+                            contribs[r][i - lo]
+                        } else {
+                            0.0
+                        }
+                    })
+                    .unwrap();
             }
             // allreduce leg inputs (staged after)
             let ar_inputs: Vec<Vec<f32>> = (0..2)
-                .map(|r| (0..elems).map(|i| crate::schedule::prng_f32(iter as u64 + 202, r as u32, i)).collect())
+                .map(|r| {
+                    (0..elems)
+                        .map(|i| crate::schedule::prng_f32(iter as u64 + 202, r as u32, i))
+                        .collect()
+                })
                 .collect();
             let ar_expected = crate::reference::ring_reference(&ar_inputs);
             let ar_inputs_copy = ar_inputs.clone();
@@ -914,14 +917,15 @@ mod tests {
                 .collect();
             for r in 0..2 {
                 let (lo, hi) = crate::schedule::chunk_range(elems, r as u32, world);
-                wires[r].fill_input(&|_rank, i| {
-                    if i >= lo && i < hi {
-                        contribs2[r][i - lo]
-                    } else {
-                        0.0
-                    }
-                })
-                .unwrap();
+                wires[r]
+                    .fill_input(&|_rank, i| {
+                        if i >= lo && i < hi {
+                            contribs2[r][i - lo]
+                        } else {
+                            0.0
+                        }
+                    })
+                    .unwrap();
             }
             let wire_refs: Vec<&mut crate::mem::MemWire> = wires.iter_mut().collect();
             let ctx_refs: Vec<&mut RingCtx> = ctxs.iter_mut().collect();
@@ -950,4 +954,3 @@ mod tests {
         }
     }
 }
-

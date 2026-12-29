@@ -61,7 +61,7 @@
 
 use crate::alltoall::A2aError;
 use crate::bootstrap::{self, RankEntry};
-use crate::driver::{MAX_OUTSTANDING, RingError, RingWire, SegmentDest};
+use crate::driver::{RingError, RingWire, SegmentDest, MAX_OUTSTANDING};
 use crate::schedule::{max_seg_elems, predecessor, successor, RingConfig, Seg};
 use crate::uverbs::{UvContext, UvCq, UvQp, UvWc};
 
@@ -351,7 +351,6 @@ pub const A2A_TAG_BASE: u64 = 1 << 23;
 const A2A_HDR_BYTES: usize = 24;
 const A2A_HDR_MAGIC: u32 = 0xA2A2_0291;
 
-
 /// ROUND 33 — the wire buffer's memory. `Vec` is the classic (CPU-only)
 /// backing; `Pages` is the page-aligned allocation the COMPOSITE registers
 /// (reg_mr first, then cuMemHostRegister(DEVICEMAP) — the order-matters
@@ -371,9 +370,7 @@ impl<T: Copy> std::ops::Deref for Backing<T> {
     fn deref(&self) -> &[T] {
         match self {
             Backing::Vec(v) => v,
-            Backing::Pages { ptr, len, .. } => unsafe {
-                std::slice::from_raw_parts(*ptr, *len)
-            },
+            Backing::Pages { ptr, len, .. } => unsafe { std::slice::from_raw_parts(*ptr, *len) },
         }
     }
 }
@@ -422,11 +419,17 @@ fn page_backing<T: Copy>(len: usize, composite: bool) -> Backing<T> {
     }
     let total = len * std::mem::size_of::<T>();
     let padded = total.max(1).next_multiple_of(4096);
-    let layout = std::alloc::Layout::from_size_align(padded, 4096)
-        .expect("wire buffer layout");
+    let layout = std::alloc::Layout::from_size_align(padded, 4096).expect("wire buffer layout");
     let ptr = unsafe { std::alloc::alloc_zeroed(layout) };
-    assert!(!ptr.is_null(), "composite wire buffer alloc failed ({padded} B)");
-    Backing::Pages { ptr: ptr as *mut T, len, layout }
+    assert!(
+        !ptr.is_null(),
+        "composite wire buffer alloc failed ({padded} B)"
+    );
+    Backing::Pages {
+        ptr: ptr as *mut T,
+        len,
+        layout,
+    }
 }
 
 struct Buf<T: Copy> {
@@ -458,11 +461,12 @@ fn composite_late<T: Copy>(buf: &mut Buf<T>, composite: bool) {
     if !composite {
         return;
     }
-    match crate::composite::host_register_late(buf.addr() as *mut u8, buf.v.len() * std::mem::size_of::<T>()) {
+    match crate::composite::host_register_late(
+        buf.addr() as *mut u8,
+        buf.v.len() * std::mem::size_of::<T>(),
+    ) {
         Ok(dp) => buf.dev = dp,
-        Err(e) => eprintln!(
-            "uverbs wire: composite registration failed ({e}) — CPU-only buffer"
-        ),
+        Err(e) => eprintln!("uverbs wire: composite registration failed ({e}) — CPU-only buffer"),
     }
 }
 
@@ -522,7 +526,8 @@ unsafe impl Send for UvWire {}
 
 impl crate::alltoall::A2aWire for UvWire {
     fn post(&mut self, dst: u32, frame: &[u8], _meta: u64) -> Result<(), A2aError> {
-        self.a2a_post_frame(dst, frame).map_err(|e| A2aError(e.to_string()))
+        self.a2a_post_frame(dst, frame)
+            .map_err(|e| A2aError(e.to_string()))
     }
     fn post_direct(
         &mut self,
@@ -537,7 +542,8 @@ impl crate::alltoall::A2aWire for UvWire {
     }
     fn poll(&mut self) -> Result<Option<crate::alltoall::A2aMsg>, A2aError> {
         self.harvest().map_err(|e| A2aError(e.to_string()))?;
-        self.a2a_post_reports().map_err(|e| A2aError(e.to_string()))?;
+        self.a2a_post_reports()
+            .map_err(|e| A2aError(e.to_string()))?;
         Ok(self.a2a.as_mut().and_then(|s| s.ready.pop_front()))
     }
 
@@ -584,15 +590,16 @@ impl crate::alltoall::A2aWire for UvWire {
     }
     fn poll_completion(&mut self) -> Result<bool, A2aError> {
         let any = self.harvest().map_err(|e| A2aError(e.to_string()))?;
-        self.a2a_post_reports().map_err(|e| A2aError(e.to_string()))?;
+        self.a2a_post_reports()
+            .map_err(|e| A2aError(e.to_string()))?;
         Ok(any)
     }
     fn flush_grace(&mut self, ms: u64) -> Result<(), A2aError> {
-        let deadline =
-            std::time::Instant::now() + std::time::Duration::from_millis(ms);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(ms);
         loop {
             self.harvest().map_err(|e| A2aError(e.to_string()))?;
-            self.a2a_post_reports().map_err(|e| A2aError(e.to_string()))?;
+            self.a2a_post_reports()
+                .map_err(|e| A2aError(e.to_string()))?;
             let rep_busy = self.a2a.as_ref().is_some_and(|s| {
                 s.rep_busy_sq.iter().any(|b| *b) || s.rep_busy_pq.iter().any(|b| *b)
             });
@@ -654,7 +661,13 @@ impl crate::alltoall::SendSlotStream for A2aDirectStream<'_> {
     }
     fn advance(&mut self, written: usize) -> Result<(), crate::alltoall::A2aError> {
         self.wire
-            .a2a_post_slot(self.fwd, self.base + self.k, written as u32, self.target_addr, self.target_rkey)
+            .a2a_post_slot(
+                self.fwd,
+                self.base + self.k,
+                written as u32,
+                self.target_addr,
+                self.target_rkey,
+            )
             .map_err(|e| crate::alltoall::A2aError(e.to_string()))?;
         self.k += 1;
         debug_assert!(self.k < self.total, "advance past the frame's last seg");
@@ -663,7 +676,13 @@ impl crate::alltoall::SendSlotStream for A2aDirectStream<'_> {
     fn finish(&mut self, pending: usize) -> Result<(), crate::alltoall::A2aError> {
         if pending > 0 {
             self.wire
-                .a2a_post_slot(self.fwd, self.base + self.k, pending as u32, self.target_addr, self.target_rkey)
+                .a2a_post_slot(
+                    self.fwd,
+                    self.base + self.k,
+                    pending as u32,
+                    self.target_addr,
+                    self.target_rkey,
+                )
                 .map_err(|e| crate::alltoall::A2aError(e.to_string()))?;
         }
         Ok(())
@@ -746,7 +765,10 @@ impl UvWire {
     /// zcp_bytes), (copy_posts, copy_bytes)) — the crossings-eliminated
     /// measurement (ep_gate prints it).
     pub fn a2a_zcp_stats(&self) -> ((u64, u64), (u64, u64)) {
-        ((self.zcp_posts, self.zcp_bytes), (self.copy_posts, self.copy_bytes))
+        (
+            (self.zcp_posts, self.zcp_bytes),
+            (self.copy_posts, self.copy_bytes),
+        )
     }
 
     /// ROUND 34 — reserve a SMALL frame's send slots upfront (see
@@ -758,11 +780,20 @@ impl UvWire {
     /// via `dev` (fence with `cuStreamSynchronize` before posting) —
     /// and calls [`a2a_post_reserved`]. No wire traffic happens between
     /// reserve and post (single-threaded wire v1).
-    pub fn a2a_reserve_send(&mut self, dst: u32, frame_len: usize) -> Result<A2aReserved, RingError> {
+    pub fn a2a_reserve_send(
+        &mut self,
+        dst: u32,
+        frame_len: usize,
+    ) -> Result<A2aReserved, RingError> {
         if std::env::var_os("TEMPURA_NO_ZCP_A2A").is_some() {
-            return Err(RingError("a2a_reserve_send: TEMPURA_NO_ZCP_A2A=1 (the bisect)".into()));
+            return Err(RingError(
+                "a2a_reserve_send: TEMPURA_NO_ZCP_A2A=1 (the bisect)".into(),
+            ));
         }
-        let st = self.a2a.as_ref().ok_or(RingError("a2a_reserve_send: ring-only bind".into()))?;
+        let st = self
+            .a2a
+            .as_ref()
+            .ok_or(RingError("a2a_reserve_send: ring-only bind".into()))?;
         let (world, rank) = (st.world, self.rank);
         let succ = crate::schedule::successor(rank, world);
         let pred = crate::schedule::predecessor(rank, world);
@@ -806,17 +837,30 @@ impl UvWire {
                     "a2a reserve: MAX_OUTSTANDING headroom — stream it via post_direct".into(),
                 ));
             }
-            let b = if fwd { st.next_seg_fwd } else { st.next_seg_rev };
+            let b = if fwd {
+                st.next_seg_fwd
+            } else {
+                st.next_seg_rev
+            };
             if b + total >= 1 << 23 {
                 return Err(RingError(
-                    "a2a reserve: per-link tag space exhausted (2^23 segments) — the v0 limit".into(),
+                    "a2a reserve: per-link tag space exhausted (2^23 segments) — the v0 limit"
+                        .into(),
                 ));
             }
             base = b;
         }
         // gate ALL slots upfront (the strictest = the last)
         self.a2a_gate(fwd, base + total)?;
-        Ok(A2aReserved { fwd, base, total, seg_bytes, frame_len, target_addr, target_rkey })
+        Ok(A2aReserved {
+            fwd,
+            base,
+            total,
+            seg_bytes,
+            frame_len,
+            target_addr,
+            target_rkey,
+        })
     }
 
     /// The reserved frame's PAYLOAD slot views (host VA + composite dev
@@ -855,10 +899,20 @@ impl UvWire {
             let st = self.a2a.as_mut().unwrap();
             let slots = st.slots as u64;
             let slot = (r.base % slots) as usize * st.seg_bytes;
-            let buf = if r.fwd { &mut st.send_fwd } else { &mut st.send_rev };
+            let buf = if r.fwd {
+                &mut st.send_fwd
+            } else {
+                &mut st.send_rev
+            };
             buf.v[slot..slot + A2A_HDR_BYTES].copy_from_slice(&hdr);
         }
-        self.a2a_post_slot(r.fwd, r.base, A2A_HDR_BYTES as u32, r.target_addr, r.target_rkey)?;
+        self.a2a_post_slot(
+            r.fwd,
+            r.base,
+            A2A_HDR_BYTES as u32,
+            r.target_addr,
+            r.target_rkey,
+        )?;
         for k in 1..r.total {
             let off = (k as usize - 1) * r.seg_bytes;
             let len = r.seg_bytes.min(r.frame_len - off);
@@ -1010,10 +1064,26 @@ impl UvWire {
         // composite protocol; `composite` module).
         let composite = std::env::var("TEMPURA_WIRE_COMPOSITE").as_deref() == Ok("1")
             && crate::composite::cuda_available();
-        let mut data = Buf { v: page_backing(cfg.elems, composite), lkey: 0, dev: 0 };
-        let mut stage = Buf { v: page_backing(cfg.slots * slot_elems, composite), lkey: 0, dev: 0 };
-        let mut ack_word = Buf { v: Backing::Vec(vec![0u64; 1]), lkey: 0, dev: 0 };
-        let mut ack_pool = Buf { v: Backing::Vec(vec![0u64; ACK_SLOTS]), lkey: 0, dev: 0 };
+        let mut data = Buf {
+            v: page_backing(cfg.elems, composite),
+            lkey: 0,
+            dev: 0,
+        };
+        let mut stage = Buf {
+            v: page_backing(cfg.slots * slot_elems, composite),
+            lkey: 0,
+            dev: 0,
+        };
+        let mut ack_word = Buf {
+            v: Backing::Vec(vec![0u64; 1]),
+            lkey: 0,
+            dev: 0,
+        };
+        let mut ack_pool = Buf {
+            v: Backing::Vec(vec![0u64; ACK_SLOTS]),
+            lkey: 0,
+            dev: 0,
+        };
         let rkey_data_p;
         let rkey_stage;
         let rkey_ack;
@@ -1033,11 +1103,7 @@ impl UvWire {
             };
             {
                 let ctx = cp.as_ref().unwrap_or(&cs);
-                let (l, r) = rr(
-                    stage.v.as_ptr() as *mut u8,
-                    cfg.slots * slot_elems * 4,
-                    ctx,
-                )?;
+                let (l, r) = rr(stage.v.as_ptr() as *mut u8, cfg.slots * slot_elems * 4, ctx)?;
                 stage.lkey = l;
                 rkey_stage = r;
             }
@@ -1064,15 +1130,35 @@ impl UvWire {
             // stage/send pairs ride the composite (kernels touch them —
             // the peer's RDMA lands in SM-readable memory), the tiny
             // control cells stay plain.
-            let mk = |n: usize| Buf { v: page_backing(n, composite), lkey: 0, dev: 0 };
+            let mk = |n: usize| Buf {
+                v: page_backing(n, composite),
+                lkey: 0,
+                dev: 0,
+            };
             let mut stage_fwd = mk(ring_bytes);
             let mut stage_rev = mk(ring_bytes);
-            let mut csm_fwd = Buf { v: Backing::Vec(vec![0u64; 1]), lkey: 0, dev: 0 };
-            let mut csm_rev = Buf { v: Backing::Vec(vec![0u64; 1]), lkey: 0, dev: 0 };
+            let mut csm_fwd = Buf {
+                v: Backing::Vec(vec![0u64; 1]),
+                lkey: 0,
+                dev: 0,
+            };
+            let mut csm_rev = Buf {
+                v: Backing::Vec(vec![0u64; 1]),
+                lkey: 0,
+                dev: 0,
+            };
             let mut send_fwd = mk(ring_bytes);
             let mut send_rev = mk(ring_bytes);
-            let mut rep_pool_sq = Buf { v: Backing::Vec(vec![0u64; ACK_SLOTS]), lkey: 0, dev: 0 };
-            let mut rep_pool_pq = Buf { v: Backing::Vec(vec![0u64; ACK_SLOTS]), lkey: 0, dev: 0 };
+            let mut rep_pool_sq = Buf {
+                v: Backing::Vec(vec![0u64; ACK_SLOTS]),
+                lkey: 0,
+                dev: 0,
+            };
+            let mut rep_pool_pq = Buf {
+                v: Backing::Vec(vec![0u64; ACK_SLOTS]),
+                lkey: 0,
+                dev: 0,
+            };
             // register: per the endpoint map in A2aState's doc —
             // stage_fwd/csm_rev/rep_pool_pq/send_rev on cp; stage_rev/
             // csm_fwd/rep_pool_sq/send_fwd on cs.
@@ -1132,8 +1218,14 @@ impl UvWire {
                 pred_csm_fwd_rkey: 0,
                 next_seg_fwd: 0,
                 next_seg_rev: 0,
-                recv_pred: A2aRecv { consumed: 0, pending: None },
-                recv_succ: A2aRecv { consumed: 0, pending: None },
+                recv_pred: A2aRecv {
+                    consumed: 0,
+                    pending: None,
+                },
+                recv_succ: A2aRecv {
+                    consumed: 0,
+                    pending: None,
+                },
                 ready: Default::default(),
             });
         }
@@ -1283,7 +1375,14 @@ impl UvWire {
         sq.to_rts(&cs)?;
         if let (Some(cp), Some(pq)) = (&cp, &mut pq) {
             // pair(me, pred) = my pq <-> pred's succ QP.
-            pq.to_rtr(cp, pred.qpn, decode_record(&find(pred_rank)?.md_p)?.gid, sgid_p, mtu_p, PORT_NUM)?;
+            pq.to_rtr(
+                cp,
+                pred.qpn,
+                decode_record(&find(pred_rank)?.md_p)?.gid,
+                sgid_p,
+                mtu_p,
+                PORT_NUM,
+            )?;
             pq.to_rts(cp)?;
         }
 
@@ -1448,7 +1547,11 @@ impl UvWire {
             let st = self.a2a.as_mut().unwrap();
             let slot = (idx % st.slots as u64) as usize * st.seg_bytes;
             let seg_bytes = st.seg_bytes;
-            let buf = if fwd { &mut st.send_fwd } else { &mut st.send_rev };
+            let buf = if fwd {
+                &mut st.send_fwd
+            } else {
+                &mut st.send_rev
+            };
             buf.v[slot..slot + seg_bytes].fill(0);
             buf.v[slot..slot + src.len()].copy_from_slice(src);
         }
@@ -1493,7 +1596,9 @@ impl UvWire {
         let succ = crate::schedule::successor(rank, world);
         let pred = crate::schedule::predecessor(rank, world);
         if dst >= world || dst == rank {
-            return Err(RingError(format!("a2a: invalid dst {dst} (rank {rank}, world {world})")));
+            return Err(RingError(format!(
+                "a2a: invalid dst {dst} (rank {rank}, world {world})"
+            )));
         }
         if dst != succ && dst != pred {
             return Err(RingError(format!(
@@ -1518,7 +1623,11 @@ impl UvWire {
         let total = payload_segs + 1;
         let base = {
             let st = self.a2a.as_ref().unwrap();
-            let b = if fwd { st.next_seg_fwd } else { st.next_seg_rev };
+            let b = if fwd {
+                st.next_seg_fwd
+            } else {
+                st.next_seg_rev
+            };
             if b + total as u64 >= 1 << 23 {
                 return Err(RingError(
                     "a2a: per-link tag space exhausted (2^23 segments) — the v0 limit".into(),
@@ -1585,7 +1694,9 @@ impl UvWire {
         &mut self,
         dst: u32,
         frame_len: usize,
-        fill: &mut dyn FnMut(&mut crate::alltoall::FrameWriter) -> Result<(), crate::alltoall::A2aError>,
+        fill: &mut dyn FnMut(
+            &mut crate::alltoall::FrameWriter,
+        ) -> Result<(), crate::alltoall::A2aError>,
     ) -> Result<bool, RingError> {
         use crate::alltoall::{FrameWriter, SendSlotStream};
         if std::env::var_os("TEMPURA_NO_ZCP_A2A").is_some() {
@@ -1632,10 +1743,15 @@ impl UvWire {
             slots = st.slots as u64;
             payload_segs = frame_len.div_ceil(seg_bytes);
             total = payload_segs + 1;
-            let b = if fwd { st.next_seg_fwd } else { st.next_seg_rev };
+            let b = if fwd {
+                st.next_seg_fwd
+            } else {
+                st.next_seg_rev
+            };
             if b + total as u64 >= 1 << 23 {
                 return Err(RingError(
-                    "a2a direct: per-link tag space exhausted (2^23 segments) — the v0 limit".into(),
+                    "a2a direct: per-link tag space exhausted (2^23 segments) — the v0 limit"
+                        .into(),
                 ));
             }
             base = b;
@@ -1650,7 +1766,11 @@ impl UvWire {
             hdr[8..16].copy_from_slice(&(frame_len as u64).to_le_bytes());
             let st = self.a2a.as_mut().unwrap();
             let slot = (base % slots) as usize * seg_bytes;
-            let buf = if fwd { &mut st.send_fwd } else { &mut st.send_rev };
+            let buf = if fwd {
+                &mut st.send_fwd
+            } else {
+                &mut st.send_rev
+            };
             buf.v[slot..slot + A2A_HDR_BYTES].copy_from_slice(&hdr);
         }
         self.a2a_post_slot(fwd, base, A2A_HDR_BYTES as u32, target_addr, target_rkey)?;
@@ -1736,7 +1856,11 @@ impl UvWire {
             }
             let slot = {
                 let st = self.a2a.as_mut().unwrap();
-                let busy = if via_pq { &mut st.rep_busy_pq } else { &mut st.rep_busy_sq };
+                let busy = if via_pq {
+                    &mut st.rep_busy_pq
+                } else {
+                    &mut st.rep_busy_sq
+                };
                 let mut found = None;
                 for i in 0..ACK_SLOTS {
                     if !busy[i] {
@@ -1752,7 +1876,11 @@ impl UvWire {
             };
             let (pool_addr, pool_lkey) = {
                 let st = self.a2a.as_mut().unwrap();
-                let pool = if via_pq { &mut st.rep_pool_pq } else { &mut st.rep_pool_sq };
+                let pool = if via_pq {
+                    &mut st.rep_pool_pq
+                } else {
+                    &mut st.rep_pool_sq
+                };
                 pool.v[slot] = val;
                 match kind {
                     1 => st.rep_last_to_pred = val,
@@ -1785,7 +1913,8 @@ impl UvWire {
                     tag,
                 )?;
             } else {
-                self.sq.post_write(&mut self.cqs, None, local, pool_lkey, 8, addr, rkey, tag)?;
+                self.sq
+                    .post_write(&mut self.cqs, None, local, pool_lkey, 8, addr, rkey, tag)?;
             }
         }
         Ok(())
@@ -1873,8 +2002,7 @@ impl UvWire {
                 let p = recv.pending.as_mut().unwrap();
                 let take = p.frame.len() - p.filled;
                 let take = take.min(seg_bytes);
-                p.frame[p.filled..p.filled + take]
-                    .copy_from_slice(&stage_buf.v[slot..slot + take]);
+                p.frame[p.filled..p.filled + take].copy_from_slice(&stage_buf.v[slot..slot + take]);
                 p.filled += take;
                 p.segs_done += 1;
                 if p.filled == p.frame.len() {
@@ -2066,11 +2194,7 @@ impl RingWire for UvWire {
     /// than the cap splits into consecutive posts; RC ordering on one QP
     /// keeps arrivals in post order (the driver's reorder buffer tolerates
     /// any order regardless).
-    fn post_batch(
-        &mut self,
-        segs: &[(Seg, SegmentDest)],
-        first_tag: u64,
-    ) -> Result<(), RingError> {
+    fn post_batch(&mut self, segs: &[(Seg, SegmentDest)], first_tag: u64) -> Result<(), RingError> {
         if segs.is_empty() {
             return Ok(());
         }
@@ -2083,7 +2207,9 @@ impl RingWire for UvWire {
                     (slot * self.slot_elems * 4) as u64,
                     self.succ.rkey_stage,
                 ),
-                SegmentDest::DataAt(e) => (self.succ.data_addr, (e * 4) as u64, self.succ.rkey_data),
+                SegmentDest::DataAt(e) => {
+                    (self.succ.data_addr, (e * 4) as u64, self.succ.rkey_data)
+                }
             };
             self.post_chunk(
                 lo,
@@ -2126,19 +2252,16 @@ impl RingWire for UvWire {
                     tag,
                 )?;
             } else {
-                self.pq
-                    .as_mut()
-                    .unwrap()
-                    .post_write(
-                        self.cqp.as_mut().unwrap(),
-                        None,
-                        local,
-                        self.ack_pool.lkey,
-                        8,
-                        remote,
-                        rkey,
-                        tag,
-                    )?;
+                self.pq.as_mut().unwrap().post_write(
+                    self.cqp.as_mut().unwrap(),
+                    None,
+                    local,
+                    self.ack_pool.lkey,
+                    8,
+                    remote,
+                    rkey,
+                    tag,
+                )?;
             }
             self.ack_busy[slot] = true;
             self.ack_last_posted = value;
@@ -2297,7 +2420,14 @@ mod tests {
     }
 
     fn seg(step: u32, phase: Phase, elo: usize, ehi: usize) -> Seg {
-        Seg { step, phase, chunk: 0, seg_idx: 0, elo, ehi }
+        Seg {
+            step,
+            phase,
+            chunk: 0,
+            seg_idx: 0,
+            elo,
+            ehi,
+        }
     }
 
     #[test]
@@ -2306,7 +2436,10 @@ mod tests {
         let run: Vec<(Seg, SegmentDest)> = (0..4)
             .map(|i| {
                 let b = i * 16384;
-                (seg(0, Phase::AllGather, b, b + 16384), SegmentDest::DataAt(b))
+                (
+                    seg(0, Phase::AllGather, b, b + 16384),
+                    SegmentDest::DataAt(b),
+                )
             })
             .collect();
         assert_eq!(split_run(&run, 0).unwrap(), vec![(0, 4)]);
@@ -2315,7 +2448,10 @@ mod tests {
         let run: Vec<(Seg, SegmentDest)> = (0..8)
             .map(|i| {
                 let b = i * 16384;
-                (seg(0, Phase::AllGather, b, b + 16384), SegmentDest::DataAt(b))
+                (
+                    seg(0, Phase::AllGather, b, b + 16384),
+                    SegmentDest::DataAt(b),
+                )
             })
             .collect();
         assert_eq!(split_run(&run, 0).unwrap(), vec![(0, 4), (4, 8)]);
@@ -2330,13 +2466,22 @@ mod tests {
         let run: Vec<(Seg, SegmentDest)> = (0..3)
             .map(|i| {
                 let b = i * 1024;
-                (seg(0, Phase::ReduceScatter, b, b + 1024), SegmentDest::StageSlot(i))
+                (
+                    seg(0, Phase::ReduceScatter, b, b + 1024),
+                    SegmentDest::StageSlot(i),
+                )
             })
             .collect();
         assert_eq!(split_run(&run, 0).unwrap(), vec![(0, 3)]);
         let bad = vec![
-            (seg(0, Phase::ReduceScatter, 0, 1024), SegmentDest::StageSlot(0)),
-            (seg(0, Phase::ReduceScatter, 1024, 2048), SegmentDest::StageSlot(2)),
+            (
+                seg(0, Phase::ReduceScatter, 0, 1024),
+                SegmentDest::StageSlot(0),
+            ),
+            (
+                seg(0, Phase::ReduceScatter, 1024, 2048),
+                SegmentDest::StageSlot(2),
+            ),
         ];
         assert!(split_run(&bad, 0).is_err());
     }
@@ -2410,7 +2555,13 @@ mod tests {
         let bind = |r: u32| {
             let coord = coord.clone();
             std::thread::spawn(move || {
-                let cfg = RingConfig { rank: r, world: 2, elems: max, seg_elems: 7, slots: 4 };
+                let cfg = RingConfig {
+                    rank: r,
+                    world: 2,
+                    elems: max,
+                    seg_elems: 7,
+                    slots: 4,
+                };
                 UvWire::bind(&cfg, &coord).map_err(|e| e.to_string())
             })
         };
@@ -2435,7 +2586,13 @@ mod tests {
                 let wire_refs: Vec<&mut UvWire> = wires.iter_mut().collect();
                 let ctx_refs: Vec<&mut crate::driver::RingCtx> = ctxs.iter_mut().collect();
                 for (r, (w, cx)) in wire_refs.into_iter().zip(ctx_refs).enumerate() {
-                    let c = RingConfig { rank: r as u32, world: 2, elems, seg_elems: 7, slots: 4 };
+                    let c = RingConfig {
+                        rank: r as u32,
+                        world: 2,
+                        elems,
+                        seg_elems: 7,
+                        slots: 4,
+                    };
                     let inputs = inputs.clone();
                     s.spawn(move || {
                         w.copy_in(&inputs[r]).unwrap();
@@ -2479,14 +2636,40 @@ mod tests {
             p
         };
         let coord = format!("127.0.0.1:{port}");
-        let ring = RingConfig { rank: 0, world: 2, elems: 32, seg_elems: 8, slots: 4 };
-        let a2a = AC { rank: 0, world: 2, max_rows: M, row_elems: H, seg_bytes: 64, slots: 4 };
+        let ring = RingConfig {
+            rank: 0,
+            world: 2,
+            elems: 32,
+            seg_elems: 8,
+            slots: 4,
+        };
+        let a2a = AC {
+            rank: 0,
+            world: 2,
+            max_rows: M,
+            row_elems: H,
+            seg_bytes: 64,
+            slots: 4,
+        };
         a2a.validate();
         let bind = |r: u32, coord: &str| {
             let coord = coord.to_string();
             std::thread::spawn(move || {
-                let rc = RingConfig { rank: r, world: 2, elems: 32, seg_elems: 8, slots: 4 };
-                let ac = AC { rank: r, world: 2, max_rows: M, row_elems: H, seg_bytes: 64, slots: 4 };
+                let rc = RingConfig {
+                    rank: r,
+                    world: 2,
+                    elems: 32,
+                    seg_elems: 8,
+                    slots: 4,
+                };
+                let ac = AC {
+                    rank: r,
+                    world: 2,
+                    max_rows: M,
+                    row_elems: H,
+                    seg_bytes: 64,
+                    slots: 4,
+                };
                 UvWire::bind_a2a(&rc, &ac, &coord).map_err(|e| e.to_string())
             })
         };
@@ -2527,13 +2710,24 @@ mod tests {
                     let items_r = items[r].clone();
                     let selected = selected.clone();
                     s.spawn(move || {
-                        let ac = AC { rank: r as u32, world: 2, max_rows: M, row_elems: H, seg_bytes: 64, slots: 4 };
+                        let ac = AC {
+                            rank: r as u32,
+                            world: 2,
+                            max_rows: M,
+                            row_elems: H,
+                            seg_bytes: 64,
+                            slots: 4,
+                        };
                         let mut ctx = A2aCtx::new(2);
                         // dispatch: home = t % 2 rows to the other owner
                         let mut ids: Vec<u32> = Vec::new();
                         let mut rows: Vec<f32> = Vec::new();
                         for t in 0..M {
-                            if (t % 2) == r && selected[t].iter().any(|&e| crate::alltoall::expert_owner(8, e, 2) as usize != r) {
+                            if (t % 2) == r
+                                && selected[t]
+                                    .iter()
+                                    .any(|&e| crate::alltoall::expert_owner(8, e, 2) as usize != r)
+                            {
                                 ids.push(t as u32);
                                 for j in 0..H {
                                     rows.push(crate::schedule::prng_f32(0x5, t as u32, j));
@@ -2570,7 +2764,9 @@ mod tests {
                     })
                 })
                 .collect();
-            hs.into_iter().map(|h| h.join().unwrap()).collect::<Vec<_>>()
+            hs.into_iter()
+                .map(|h| h.join().unwrap())
+                .collect::<Vec<_>>()
         });
         for r in 0..2 {
             for t in 0..M {

@@ -41,12 +41,12 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
-      # NOTE: no `cargo fmt --check` gate (yet): the crate was never
-      # fmt-gated in tempura and the extraction lands byte-faithfully --
-      # 400+ fmt sites incl. the #[kani::proof] regions and the vendored
-      # nixl-sys (which must NEVER be reformatted; upstream pin). Tracked
-      # as D0 in docs/verification-debt.md; the style pass is its own
-      # round with its own re-verification, not a flip ride-along.
+      # The style surface is GATED (org #10 class-1 round, 2026-12-29):
+      # `-p tp-ring` scopes fmt to this package only -- the vendored
+      # nixl-sys (upstream pin) is a separate workspace member and is
+      # NEVER reformatted.
+      - name: fmt (the tp-ring package — vendored nixl-sys excluded)
+        run: cargo fmt --check -p tp-ring
       - name: clippy (lib + ring test — the consumer surface, uverbs default)
         run: cargo clippy --lib --test ring -- -D warnings -A clippy::manual_is_multiple_of -A clippy::manual_checked_ops -A clippy::type_complexity
         # The three -A classes are PRE-EXISTING findings on verified

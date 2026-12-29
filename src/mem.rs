@@ -39,10 +39,7 @@ impl MemWorld {
                 })
             })
             .collect();
-        MemWorld {
-            peers,
-            slot_elems,
-        }
+        MemWorld { peers, slot_elems }
     }
 
     pub fn wire(&self, rank: u32) -> MemWire {

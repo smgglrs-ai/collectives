@@ -50,7 +50,17 @@ struct Cu {
     module_load_data: unsafe extern "C" fn(*mut u64, *const u8) -> i32,
     module_get_function: unsafe extern "C" fn(*mut u64, u64, *const u8) -> i32,
     launch_kernel: unsafe extern "C" fn(
-        u64, u32, u32, u32, u32, u32, u32, u32, u64, *mut *mut u8, *mut *mut u8,
+        u64,
+        u32,
+        u32,
+        u32,
+        u32,
+        u32,
+        u32,
+        u32,
+        u64,
+        *mut *mut u8,
+        *mut *mut u8,
     ) -> i32,
     stream_sync: unsafe extern "C" fn(u64) -> i32,
 }
@@ -68,7 +78,10 @@ fn cu_open() -> Cu {
     unsafe {
         extern "C" {
             fn dlopen(path: *const std::ffi::c_char, flags: i32) -> *mut std::ffi::c_void;
-            fn dlsym(handle: *mut std::ffi::c_void, name: *const std::ffi::c_char) -> *mut std::ffi::c_void;
+            fn dlsym(
+                handle: *mut std::ffi::c_void,
+                name: *const std::ffi::c_char,
+            ) -> *mut std::ffi::c_void;
         }
         let lib = dlopen(b"libcuda.so.1\0".as_ptr().cast(), 2);
         assert!(!lib.is_null(), "dlopen libcuda.so.1 failed");
@@ -86,7 +99,10 @@ fn cu_open() -> Cu {
         let cu = Cu {
             init: std::mem::transmute(sym(&["cuInit"])),
             device_get: std::mem::transmute(sym(&["cuDeviceGet"])),
-            primary_ctx_retain: std::mem::transmute(sym(&["cuDevicePrimaryCtxRetain_v2", "cuDevicePrimaryCtxRetain"])),
+            primary_ctx_retain: std::mem::transmute(sym(&[
+                "cuDevicePrimaryCtxRetain_v2",
+                "cuDevicePrimaryCtxRetain",
+            ])),
             ctx_set_current: std::mem::transmute(sym(&["cuCtxSetCurrent_v2", "cuCtxSetCurrent"])),
             mem_alloc: std::mem::transmute(sym(&["cuMemAlloc_v2", "cuMemAlloc"])),
             memcpy_dtoh: std::mem::transmute(sym(&["cuMemcpyDtoH_v2", "cuMemcpyDtoH"])),
@@ -186,18 +202,35 @@ impl Gpu {
         // every dlopen'd symbol bound _v2-FIRST (the unversioned legacy
         // entry points fail rc=201 under the primary on this stack).
         let mut ctx = 0u64;
-        cu_check(unsafe { (cu.primary_ctx_retain)(&mut ctx, dev) }, "cuDevicePrimaryCtxRetain");
+        cu_check(
+            unsafe { (cu.primary_ctx_retain)(&mut ctx, dev) },
+            "cuDevicePrimaryCtxRetain",
+        );
         cu_check(unsafe { (cu.ctx_set_current)(ctx) }, "cuCtxSetCurrent");
         let mut out = 0u64;
         cu_check(unsafe { (cu.mem_alloc)(&mut out, 8) }, "cuMemAlloc(out)");
         let mut module = 0u64;
         let image = format!("{PTX}\0");
-        cu_check(unsafe { (cu.module_load_data)(&mut module, image.as_ptr()) }, "cuModuleLoadData");
+        cu_check(
+            unsafe { (cu.module_load_data)(&mut module, image.as_ptr()) },
+            "cuModuleLoadData",
+        );
         let mut f_fill = 0u64;
         let mut f_sum = 0u64;
-        cu_check(unsafe { (cu.module_get_function)(&mut f_fill, module, b"fillpat\0".as_ptr()) }, "GetFunction(fillpat)");
-        cu_check(unsafe { (cu.module_get_function)(&mut f_sum, module, b"sum64\0".as_ptr()) }, "GetFunction(sum64)");
-        Gpu { cu, out, f_fill, f_sum }
+        cu_check(
+            unsafe { (cu.module_get_function)(&mut f_fill, module, b"fillpat\0".as_ptr()) },
+            "GetFunction(fillpat)",
+        );
+        cu_check(
+            unsafe { (cu.module_get_function)(&mut f_sum, module, b"sum64\0".as_ptr()) },
+            "GetFunction(sum64)",
+        );
+        Gpu {
+            cu,
+            out,
+            f_fill,
+            f_sum,
+        }
     }
 
     /// COH-R producer: the SM writes the input pattern straight into the
@@ -215,7 +248,17 @@ impl Gpu {
         cu_check(
             unsafe {
                 (self.cu.launch_kernel)(
-                    self.f_fill, 1, 1, 1, 1, 1, 1, 0, 0, params.as_mut_ptr(), std::ptr::null_mut(),
+                    self.f_fill,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    0,
+                    0,
+                    params.as_mut_ptr(),
+                    std::ptr::null_mut(),
                 )
             },
             "cuLaunchKernel(fillpat)",
@@ -238,7 +281,17 @@ impl Gpu {
         cu_check(
             unsafe {
                 (self.cu.launch_kernel)(
-                    self.f_sum, 1, 1, 1, 1, 1, 1, 0, 0, params.as_mut_ptr(), std::ptr::null_mut(),
+                    self.f_sum,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    0,
+                    0,
+                    params.as_mut_ptr(),
+                    std::ptr::null_mut(),
                 )
             },
             "cuLaunchKernel(sum64)",
@@ -287,7 +340,10 @@ fn main() {
         bootstrap::coordinator(world as usize, port).expect("coordinator");
         return;
     }
-    assert_eq!(mode, "rank", "usage: tp-uv-coh coord | rank gate --rank R --world N --coord H:P");
+    assert_eq!(
+        mode, "rank",
+        "usage: tp-uv-coh coord | rank gate --rank R --world N --coord H:P"
+    );
     assert!(!coord.is_empty(), "--coord host:port required");
     assert_eq!(
         std::env::var("TEMPURA_WIRE_COMPOSITE").as_deref(),
@@ -297,7 +353,13 @@ fn main() {
 
     let seg_elems = 1024usize.min(elems);
     let slots = 4usize;
-    let cfg = RingConfig { rank, world, elems, seg_elems, slots };
+    let cfg = RingConfig {
+        rank,
+        world,
+        elems,
+        seg_elems,
+        slots,
+    };
     cfg.validate();
     // ROUND 34: bind the A2A machinery too — the ZCP-A2A leg exercises
     // the a2a send path (the ring legs below are unchanged code paths;
@@ -324,7 +386,11 @@ fn main() {
 
     let gpu = Gpu::new();
     let bytes = elems * 4;
-    assert_eq!(bytes % 8, 0, "--elems must make the data buffer 8-byte aligned");
+    assert_eq!(
+        bytes % 8,
+        0,
+        "--elems must make the data buffer 8-byte aligned"
+    );
 
     // ---- COH-R: the SM writes the collective input -------------------
     // pattern cell i (u64) = seed + 8i + (rank << 24); the low f32 and
@@ -422,13 +488,14 @@ fn main() {
             .collect::<Vec<f32>>()
     };
     let flen = FRAME_HEAD + 4 + a2a_row_elems * 4;
-    let reserved = wire
-        .a2a_reserve_send(other, flen)
-        .expect("ZCP-A2A reserve");
+    let reserved = wire.a2a_reserve_send(other, flen).expect("ZCP-A2A reserve");
     let segs = wire.a2a_reserved_segs(&reserved);
     assert_eq!(segs.len(), 1, "the 64-B frame is one payload slot");
     let seg = segs[0];
-    assert_ne!(seg.dev, 0, "ZCP-A2A requires the composite send slot dev VA");
+    assert_ne!(
+        seg.dev, 0,
+        "ZCP-A2A requires the composite send slot dev VA"
+    );
     {
         // frame header + ids (the CPU accessor of the same pages)
         let meta: u64 = 0x7A2A;
@@ -477,5 +544,7 @@ fn main() {
     );
 
     let _ = wire.flush_grace(2000);
-    println!("COH_RANK_OK rank={rank} world={world} elems={elems} legs=alloc,smcpu,coh-r,coh-f,zcp-a2a");
+    println!(
+        "COH_RANK_OK rank={rank} world={world} elems={elems} legs=alloc,smcpu,coh-r,coh-f,zcp-a2a"
+    );
 }

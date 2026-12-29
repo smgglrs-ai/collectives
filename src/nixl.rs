@@ -35,7 +35,10 @@ pub struct Dram<T: Copy> {
 
 impl<T: Copy> Dram<T> {
     fn new(v: Vec<T>) -> Self {
-        Dram { v, handles: Vec::new() }
+        Dram {
+            v,
+            handles: Vec::new(),
+        }
     }
     pub fn addr(&self) -> u64 {
         self.v.as_ptr() as u64
@@ -137,8 +140,12 @@ impl NixlWire {
         let slot_elems = max_seg_elems(cfg);
         assert!(slot_elems >= 1, "empty stage slots");
 
-        let succ_dev = std::env::var("TEMPURA_RING_SUCC_DEV").ok().filter(|s| !s.is_empty());
-        let pred_dev = std::env::var("TEMPURA_RING_PRED_DEV").ok().filter(|s| !s.is_empty());
+        let succ_dev = std::env::var("TEMPURA_RING_SUCC_DEV")
+            .ok()
+            .filter(|s| !s.is_empty());
+        let pred_dev = std::env::var("TEMPURA_RING_PRED_DEV")
+            .ok()
+            .filter(|s| !s.is_empty());
         let two_agents = succ_dev.is_some() && succ_dev != pred_dev;
 
         // The pin mechanism: UCX_NET_DEVICES per agent creation. Each
@@ -174,7 +181,10 @@ impl NixlWire {
         let pid = std::process::id();
         // Save/restore the ambient UCX_NET_DEVICES around agent creation.
         let saved_und = std::env::var("UCX_NET_DEVICES").ok();
-        let agent = make_agent(&format!("tp-ring-s{}-{}", cfg.rank, pid), succ_dev.as_deref())?;
+        let agent = make_agent(
+            &format!("tp-ring-s{}-{}", cfg.rank, pid),
+            succ_dev.as_deref(),
+        )?;
         let pred_agent = if two_agents {
             Some(make_agent(
                 &format!("tp-ring-p{}-{}", cfg.rank, pid),
@@ -771,7 +781,9 @@ impl NixlWire {
     /// inspection — an unrestricted context packs addresses for ALL mlx5
     /// devices, a ucx_devices-pinned context only its one.
     pub fn diag_agent(name: &str) -> Result<Agent, RingError> {
-        let dev = std::env::var("TEMPURA_RING_SUCC_DEV").ok().filter(|s| !s.is_empty());
+        let dev = std::env::var("TEMPURA_RING_SUCC_DEV")
+            .ok()
+            .filter(|s| !s.is_empty());
         let agent = Agent::new(name).map_err(|e| RingError(format!("agent create: {e:?}")))?;
         let (_mems, mut params) = agent
             .get_plugin_params("UCX")

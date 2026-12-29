@@ -54,7 +54,10 @@ fn cu_state() -> &'static CuState {
     CU.get_or_init(|| unsafe {
         extern "C" {
             fn dlopen(path: *const std::ffi::c_char, flags: i32) -> *mut std::ffi::c_void;
-            fn dlsym(handle: *mut std::ffi::c_void, name: *const std::ffi::c_char) -> *mut std::ffi::c_void;
+            fn dlsym(
+                handle: *mut std::ffi::c_void,
+                name: *const std::ffi::c_char,
+            ) -> *mut std::ffi::c_void;
         }
         let lib = dlopen(c"libcuda.so.1".as_ptr(), 2 /* RTLD_NOW */);
         if lib.is_null() {
@@ -90,10 +93,7 @@ fn cu_state() -> &'static CuState {
         }
         let cu = Cu {
             init: tfn2!(unsafe extern "C" fn(i32) -> i32, ["cuInit"]),
-            device_get: tfn2!(
-                unsafe extern "C" fn(*mut i32, i32) -> i32,
-                ["cuDeviceGet"]
-            ),
+            device_get: tfn2!(unsafe extern "C" fn(*mut i32, i32) -> i32, ["cuDeviceGet"]),
             primary_ctx_retain: tfn2!(
                 unsafe extern "C" fn(*mut u64, i32) -> i32,
                 ["cuDevicePrimaryCtxRetain_v2", "cuDevicePrimaryCtxRetain"]
@@ -165,15 +165,16 @@ pub fn host_register_late(ptr: *mut u8, len: usize) -> Result<u64, RingError> {
     match cu_state() {
         CuState::Unavailable(why) => Err(RingError(format!("composite: {why}"))),
         CuState::Ready(cu) => {
-            let rc = unsafe { (cu.host_register)(ptr as *mut std::ffi::c_void, len, HOST_REGISTER_FLAGS) };
+            let rc = unsafe {
+                (cu.host_register)(ptr as *mut std::ffi::c_void, len, HOST_REGISTER_FLAGS)
+            };
             if rc != 0 {
                 return Err(RingError(format!(
                     "composite: cuMemHostRegister({ptr:?}, {len}) rc={rc}"
                 )));
             }
             let mut dp = 0u64;
-            let rc =
-                unsafe { (cu.host_get_device_ptr)(&mut dp, ptr as *mut std::ffi::c_void, 0) };
+            let rc = unsafe { (cu.host_get_device_ptr)(&mut dp, ptr as *mut std::ffi::c_void, 0) };
             if rc != 0 || dp == 0 {
                 return Err(RingError(format!(
                     "composite: cuMemHostGetDevicePointer({ptr:?}) rc={rc}"
@@ -199,8 +200,7 @@ pub fn dev_ptr(ptr: *mut u8) -> u64 {
         CuState::Unavailable(_) => 0,
         CuState::Ready(cu) => {
             let mut dp = 0u64;
-            let rc =
-                unsafe { (cu.host_get_device_ptr)(&mut dp, ptr as *mut std::ffi::c_void, 0) };
+            let rc = unsafe { (cu.host_get_device_ptr)(&mut dp, ptr as *mut std::ffi::c_void, 0) };
             if rc == 0 {
                 dp
             } else {

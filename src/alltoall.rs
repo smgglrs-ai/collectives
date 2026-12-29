@@ -98,10 +98,18 @@ pub const A2A_MAGIC: u64 = 0x0A2A_2912_E001;
 impl A2aConfig {
     pub fn validate(&self) {
         assert!(self.world >= 1, "world must be >= 1");
-        assert!(self.rank < self.world, "rank {} out of world {}", self.rank, self.world);
+        assert!(
+            self.rank < self.world,
+            "rank {} out of world {}",
+            self.rank,
+            self.world
+        );
         assert!(self.max_rows >= 1);
         assert!(self.row_elems >= 1);
-        assert!(self.seg_bytes >= FRAME_HEAD, "seg must fit the framed header");
+        assert!(
+            self.seg_bytes >= FRAME_HEAD,
+            "seg must fit the framed header"
+        );
         assert!(self.slots >= 2);
         if self.world > 1 {
             let need = self.max_dispatch_bytes();
@@ -218,7 +226,9 @@ pub fn frame_parse(b: &[u8]) -> (u64, Vec<u32>, Vec<f32>, usize) {
     let ids: Vec<u32> = (0..n)
         .map(|i| {
             u32::from_le_bytes(
-                b[FRAME_HEAD + i * 4..FRAME_HEAD + i * 4 + 4].try_into().unwrap(),
+                b[FRAME_HEAD + i * 4..FRAME_HEAD + i * 4 + 4]
+                    .try_into()
+                    .unwrap(),
             )
         })
         .collect();
@@ -413,7 +423,11 @@ struct MemScratch {
 
 impl SendSlotStream for MemScratch {
     fn current(&mut self) -> Result<SendSeg, A2aError> {
-        Ok(SendSeg { host: self.buf.as_mut_ptr(), dev: 0, len: self.buf.len() })
+        Ok(SendSeg {
+            host: self.buf.as_mut_ptr(),
+            dev: 0,
+            len: self.buf.len(),
+        })
     }
     fn advance(&mut self, _written: usize) -> Result<(), A2aError> {
         unreachable!("MemScratch is a single full-frame segment")
@@ -434,7 +448,9 @@ impl A2aWire for MemA2a {
         if !self.direct {
             return Ok(false);
         }
-        let mut scratch = MemScratch { buf: vec![0u8; frame_len] };
+        let mut scratch = MemScratch {
+            buf: vec![0u8; frame_len],
+        };
         let written = {
             let mut fw = FrameWriter::new(&mut scratch)?;
             fill(&mut fw)?;
@@ -572,7 +588,7 @@ pub enum RowsSource<'g> {
 }
 
 impl<'g> RowsSource<'g> {
-    /// Payload BYTES the frame header must announce (frame_bytes' 
+    /// Payload BYTES the frame header must announce (frame_bytes'
     /// `rows.len() * 4` term, per source).
     pub fn payload_bytes(&self, n_ids: usize) -> usize {
         match self {
@@ -632,7 +648,12 @@ pub struct FrameWriter<'a> {
 impl<'a> FrameWriter<'a> {
     pub fn new(stream: &'a mut dyn SendSlotStream) -> Result<Self, A2aError> {
         let seg = stream.current()?;
-        Ok(FrameWriter { stream, seg, off: 0, written: 0 })
+        Ok(FrameWriter {
+            stream,
+            seg,
+            off: 0,
+            written: 0,
+        })
     }
     /// Bytes written so far (the driver asserts `== frame_len` at the
     /// end of `fill` — a short/long fill is a framing bug, fail loudly).
@@ -668,9 +689,8 @@ impl<'a> FrameWriter<'a> {
     /// per-element arm keeps big-endian parity).
     pub fn write_f32s_le(&mut self, rows: &[f32]) -> Result<(), A2aError> {
         if cfg!(target_endian = "little") {
-            let b = unsafe {
-                std::slice::from_raw_parts(rows.as_ptr() as *const u8, rows.len() * 4)
-            };
+            let b =
+                unsafe { std::slice::from_raw_parts(rows.as_ptr() as *const u8, rows.len() * 4) };
             self.write(b)
         } else {
             for r in rows {
@@ -741,7 +761,11 @@ pub fn run_dispatch<'g>(
             "A2A r{} dispatch round {meta}: posting {} groups ({})",
             cfg.rank,
             groups.len(),
-            groups.iter().map(|g| format!("{}:{}", g.dst, g.ids.len())).collect::<Vec<_>>().join(",")
+            groups
+                .iter()
+                .map(|g| format!("{}:{}", g.dst, g.ids.len()))
+                .collect::<Vec<_>>()
+                .join(",")
         );
     }
     for g in groups {
@@ -762,9 +786,9 @@ pub fn run_dispatch<'g>(
             let frame = match &g.rows {
                 RowsSource::Contig(rows) => frame_bytes(meta, g.ids, rows, cfg.row_elems),
                 RowsSource::Gather { input, row_elems } => {
-                    let mut rows = Vec::with_capacity(g.ids.len() **row_elems);
+                    let mut rows = Vec::with_capacity(g.ids.len() * *row_elems);
                     for &t in g.ids {
-                        rows.extend_from_slice(&input[t as usize **row_elems..][..*row_elems]);
+                        rows.extend_from_slice(&input[t as usize * *row_elems..][..*row_elems]);
                     }
                     frame_bytes(meta, g.ids, &rows, cfg.row_elems)
                 }
@@ -790,8 +814,15 @@ pub fn run_dispatch<'g>(
             if dbg {
                 eprintln!(
                     "A2A r{} dispatch round {meta}: got group from {} meta {} ({} ids){}",
-                    cfg.rank, m.src, m.meta, m.ids.len(),
-                    if m.meta == meta { "" } else { " [future, stashing]" }
+                    cfg.rank,
+                    m.src,
+                    m.meta,
+                    m.ids.len(),
+                    if m.meta == meta {
+                        ""
+                    } else {
+                        " [future, stashing]"
+                    }
                 );
             }
             match classify_arrival(meta, m.meta) {
@@ -948,7 +979,11 @@ fn recv_from(
                         "A2A recv_from(src {src}, meta {meta}): got src {} meta {} — {}",
                         m.src,
                         m.meta,
-                        if m.meta > meta { "future, buffered" } else { "STALE" }
+                        if m.meta > meta {
+                            "future, buffered"
+                        } else {
+                            "STALE"
+                        }
                     );
                 }
                 match classify_arrival(meta, m.meta) {
@@ -997,189 +1032,190 @@ mod tests {
         // MemA2a assembles it into a scratch segment, so the whole
         // driver round runs the production direct path).
         for direct in [false, true] {
-        for world in [2u32, 3, 4] {
-            for m in [1usize, 5, 12] {
-                let row_elems = 6usize;
-                let n_experts = 9usize * world as usize;
-                let k = 3usize;
-                // deterministic router: each token selects k experts via a
-                // stride (deterministic spread across blocks)
-                let selected: Vec<Vec<usize>> = (0..m)
-                    .map(|t| (0..k).map(|i| (t * 7 + i * 5) % n_experts).collect())
-                    .collect();
-                // rows live on their HOME rank (t % world); other ranks
-                // do NOT hold them (the dispatch must deliver them).
-                let home_rows: Vec<Vec<f32>> = (0..m)
-                    .map(|t| {
-                        (0..row_elems)
-                            .map(|j| crate::schedule::prng_f32(0xC0FFEE + m as u64, t as u32, j))
-                            .collect()
-                    })
-                    .collect();
-                let sel_refs: Vec<&[usize]> = selected.iter().map(|s| s.as_slice()).collect();
-
-                // the reference: contributions in (rank asc, expert asc)
-                // order == mono. compute c[t][e] = f(received row, e).
-                let contrib = |t: usize, e: usize| -> Vec<f32> {
-                    (0..row_elems)
-                        .map(|j| {
-                            let base = home_rows[t][j];
-                            let salt = crate::schedule::prng_f32(e as u64, t as u32, j);
-                            base * 0.001 + salt - 0.5
+            for world in [2u32, 3, 4] {
+                for m in [1usize, 5, 12] {
+                    let row_elems = 6usize;
+                    let n_experts = 9usize * world as usize;
+                    let k = 3usize;
+                    // deterministic router: each token selects k experts via a
+                    // stride (deterministic spread across blocks)
+                    let selected: Vec<Vec<usize>> = (0..m)
+                        .map(|t| (0..k).map(|i| (t * 7 + i * 5) % n_experts).collect())
+                        .collect();
+                    // rows live on their HOME rank (t % world); other ranks
+                    // do NOT hold them (the dispatch must deliver them).
+                    let home_rows: Vec<Vec<f32>> = (0..m)
+                        .map(|t| {
+                            (0..row_elems)
+                                .map(|j| {
+                                    crate::schedule::prng_f32(0xC0FFEE + m as u64, t as u32, j)
+                                })
+                                .collect()
                         })
-                        .collect()
-                };
-                let mut items: Vec<Vec<(usize, Vec<f32>)>> = vec![Vec::new(); world as usize];
-                for r in 0..world as usize {
-                    let (lo, hi) = expert_block(n_experts, r as u32, world);
-                    for e in lo..hi {
-                        for t in 0..m {
-                            if selected[t].contains(&e) {
-                                items[r].push((t, contrib(t, e)));
+                        .collect();
+                    let sel_refs: Vec<&[usize]> = selected.iter().map(|s| s.as_slice()).collect();
+
+                    // the reference: contributions in (rank asc, expert asc)
+                    // order == mono. compute c[t][e] = f(received row, e).
+                    let contrib = |t: usize, e: usize| -> Vec<f32> {
+                        (0..row_elems)
+                            .map(|j| {
+                                let base = home_rows[t][j];
+                                let salt = crate::schedule::prng_f32(e as u64, t as u32, j);
+                                base * 0.001 + salt - 0.5
+                            })
+                            .collect()
+                    };
+                    let mut items: Vec<Vec<(usize, Vec<f32>)>> = vec![Vec::new(); world as usize];
+                    for r in 0..world as usize {
+                        let (lo, hi) = expert_block(n_experts, r as u32, world);
+                        for e in lo..hi {
+                            for t in 0..m {
+                                if selected[t].contains(&e) {
+                                    items[r].push((t, contrib(t, e)));
+                                }
                             }
                         }
                     }
-                }
-                let expected = ep_reference(m, row_elems, &items);
+                    let expected = ep_reference(m, row_elems, &items);
 
-                // distributed: run every rank concurrently on the mesh.
-                let mut wires = MemA2aWorld::new(world).split();
-                for w in wires.iter_mut() {
-                    w.direct = direct;
-                }
-                let results = std::thread::scope(|s| {
-                    let handles: Vec<_> = wires
-                        .into_iter()
-                        .enumerate()
-                        .map(|(r, mut w)| {
-                            let selected = &selected;
-                            let home_rows = &home_rows;
-                            let sel_refs = &sel_refs;
-                            s.spawn(move || {
-                                w.direct = direct;
-                                let cfg = A2aConfig {
-                                    rank: r as u32,
-                                    world,
-                                    max_rows: m,
-                                    row_elems,
-                                    seg_bytes: 256,
-                                    slots: 4,
-                                };
-                                cfg.validate();
-                                let mut ctx = A2aCtx::new(world);
-                                // dispatch groups from my home rows
-                                let targets = dispatch_targets(
-                                    n_experts,
-                                    world,
-                                    r as u32,
-                                    sel_refs,
-                                );
-                                // ROUND 34: the ENGINE shape — a flat
-                                // activation slice + Gather (no per-peer
-                                // rows Vec); the copy arm regathers the
-                                // same bytes in the driver.
-                                let input: Vec<f32> =
-                                    home_rows.iter().flatten().copied().collect();
-                                let mut owned: Vec<(u32, Vec<u32>)> = Vec::new();
-                                for (dst, toks) in targets.iter().enumerate() {
-                                    if toks.is_empty() || dst == r {
-                                        continue;
+                    // distributed: run every rank concurrently on the mesh.
+                    let mut wires = MemA2aWorld::new(world).split();
+                    for w in wires.iter_mut() {
+                        w.direct = direct;
+                    }
+                    let results = std::thread::scope(|s| {
+                        let handles: Vec<_> = wires
+                            .into_iter()
+                            .enumerate()
+                            .map(|(r, mut w)| {
+                                let selected = &selected;
+                                let home_rows = &home_rows;
+                                let sel_refs = &sel_refs;
+                                s.spawn(move || {
+                                    w.direct = direct;
+                                    let cfg = A2aConfig {
+                                        rank: r as u32,
+                                        world,
+                                        max_rows: m,
+                                        row_elems,
+                                        seg_bytes: 256,
+                                        slots: 4,
+                                    };
+                                    cfg.validate();
+                                    let mut ctx = A2aCtx::new(world);
+                                    // dispatch groups from my home rows
+                                    let targets =
+                                        dispatch_targets(n_experts, world, r as u32, sel_refs);
+                                    // ROUND 34: the ENGINE shape — a flat
+                                    // activation slice + Gather (no per-peer
+                                    // rows Vec); the copy arm regathers the
+                                    // same bytes in the driver.
+                                    let input: Vec<f32> =
+                                        home_rows.iter().flatten().copied().collect();
+                                    let mut owned: Vec<(u32, Vec<u32>)> = Vec::new();
+                                    for (dst, toks) in targets.iter().enumerate() {
+                                        if toks.is_empty() || dst == r {
+                                            continue;
+                                        }
+                                        let ids: Vec<u32> =
+                                            toks.iter().map(|&t| t as u32).collect();
+                                        owned.push((dst as u32, ids));
                                     }
-                                    let ids: Vec<u32> =
-                                        toks.iter().map(|&t| t as u32).collect();
-                                    owned.push((dst as u32, ids));
-                                }
-                                // one group per peer (zero-row included)
-                                for dst in 0..world {
-                                    if dst == r as u32 {
-                                        continue;
-                                    }
-                                    if !owned.iter().any(|(d, _)| *d == dst) {
-                                        owned.push((dst, Vec::new()));
-                                    }
-                                }
-                                let groups: Vec<DispatchGroup> = owned
-                                    .iter()
-                                    .map(|(dst, ids)| DispatchGroup {
-                                        dst: *dst,
-                                        ids,
-                                        rows: RowsSource::Gather {
-                                            input: &input,
-                                            row_elems,
-                                        },
-                                    })
-                                    .collect();
-                                let arrived = run_dispatch(&mut w, &cfg, &mut ctx, &groups).unwrap();
-                                // dispatch integrity: every received row is
-                                // the home's row, byte-exact
-                                let mut recv_rows: HashMap<usize, Vec<f32>> = HashMap::new();
-                                for g in &arrived {
-                                    assert!(!g.ids.is_empty() || g.rows.is_empty());
-                                    for (i, &t) in g.ids.iter().enumerate() {
-                                        let row = &g.rows[i * row_elems..(i + 1) * row_elems];
-                                        assert_eq!(
-                                            row,
-                                            &home_rows[t as usize],
-                                            "dispatch must deliver home bytes"
-                                        );
-                                        recv_rows.insert(t as usize, row.to_vec());
-                                    }
-                                }
-                                // items for MY block, from RECEIVED (or
-                                // local-home) rows — compute reads the row
-                                let (lo, hi) = expert_block(n_experts, r as u32, world);
-                                let mut my_items: Vec<(usize, Vec<f32>)> = Vec::new();
-                                for e in lo..hi {
-                                    for t in 0..m {
-                                        if selected[t].contains(&e) {
-                                            let row = if (t % world as usize) == r {
-                                                &home_rows[t]
-                                            } else {
-                                                recv_rows.get(&t).expect("row arrived")
-                                            };
-                                            let _ = row; // contrib() reads
-                                                         // home_rows by construction of the hash
-                                            my_items.push((t, contrib(t, e)));
+                                    // one group per peer (zero-row included)
+                                    for dst in 0..world {
+                                        if dst == r as u32 {
+                                            continue;
+                                        }
+                                        if !owned.iter().any(|(d, _)| *d == dst) {
+                                            owned.push((dst, Vec::new()));
                                         }
                                     }
-                                }
-                                let mut out = vec![0f32; m * row_elems];
-                                let iter_items = my_items.clone();
-                                run_ordered_combine(
-                                    &mut w,
-                                    &cfg,
-                                    &mut ctx,
-                                    m,
-                                    row_elems,
-                                    &mut |acc: &mut [f32]| {
-                                        for (t, row) in &iter_items {
-                                            for j in 0..row_elems {
-                                                acc[t * row_elems + j] += row[j];
+                                    let groups: Vec<DispatchGroup> = owned
+                                        .iter()
+                                        .map(|(dst, ids)| DispatchGroup {
+                                            dst: *dst,
+                                            ids,
+                                            rows: RowsSource::Gather {
+                                                input: &input,
+                                                row_elems,
+                                            },
+                                        })
+                                        .collect();
+                                    let arrived =
+                                        run_dispatch(&mut w, &cfg, &mut ctx, &groups).unwrap();
+                                    // dispatch integrity: every received row is
+                                    // the home's row, byte-exact
+                                    let mut recv_rows: HashMap<usize, Vec<f32>> = HashMap::new();
+                                    for g in &arrived {
+                                        assert!(!g.ids.is_empty() || g.rows.is_empty());
+                                        for (i, &t) in g.ids.iter().enumerate() {
+                                            let row = &g.rows[i * row_elems..(i + 1) * row_elems];
+                                            assert_eq!(
+                                                row, &home_rows[t as usize],
+                                                "dispatch must deliver home bytes"
+                                            );
+                                            recv_rows.insert(t as usize, row.to_vec());
+                                        }
+                                    }
+                                    // items for MY block, from RECEIVED (or
+                                    // local-home) rows — compute reads the row
+                                    let (lo, hi) = expert_block(n_experts, r as u32, world);
+                                    let mut my_items: Vec<(usize, Vec<f32>)> = Vec::new();
+                                    for e in lo..hi {
+                                        for t in 0..m {
+                                            if selected[t].contains(&e) {
+                                                let row = if (t % world as usize) == r {
+                                                    &home_rows[t]
+                                                } else {
+                                                    recv_rows.get(&t).expect("row arrived")
+                                                };
+                                                let _ = row; // contrib() reads
+                                                             // home_rows by construction of the hash
+                                                my_items.push((t, contrib(t, e)));
                                             }
                                         }
-                                    },
-                                    &mut out,
-                                )
-                                .unwrap();
-                                let flat: Vec<Vec<f32>> = (0..m)
-                                    .map(|t| out[t * row_elems..(t + 1) * row_elems].to_vec())
-                                    .collect();
-                                flat
+                                    }
+                                    let mut out = vec![0f32; m * row_elems];
+                                    let iter_items = my_items.clone();
+                                    run_ordered_combine(
+                                        &mut w,
+                                        &cfg,
+                                        &mut ctx,
+                                        m,
+                                        row_elems,
+                                        &mut |acc: &mut [f32]| {
+                                            for (t, row) in &iter_items {
+                                                for j in 0..row_elems {
+                                                    acc[t * row_elems + j] += row[j];
+                                                }
+                                            }
+                                        },
+                                        &mut out,
+                                    )
+                                    .unwrap();
+                                    let flat: Vec<Vec<f32>> = (0..m)
+                                        .map(|t| out[t * row_elems..(t + 1) * row_elems].to_vec())
+                                        .collect();
+                                    flat
+                                })
                             })
-                        })
-                        .collect();
-                    handles.into_iter().map(|h| h.join().unwrap()).collect::<Vec<_>>()
-                });
-                for r in 0..world as usize {
-                    for t in 0..m {
-                        assert_eq!(
-                            results[r][t], expected[t],
-                            "direct {direct} world {world} m {m} rank {r} token {t}"
-                        );
+                            .collect();
+                        handles
+                            .into_iter()
+                            .map(|h| h.join().unwrap())
+                            .collect::<Vec<_>>()
+                    });
+                    for r in 0..world as usize {
+                        for t in 0..m {
+                            assert_eq!(
+                                results[r][t], expected[t],
+                                "direct {direct} world {world} m {m} rank {r} token {t}"
+                            );
+                        }
                     }
                 }
             }
-        }
         }
     }
 
@@ -1219,9 +1255,13 @@ mod tests {
                 Ok(())
             }
         }
-        for (n_id, row_elems, seg_len) in
-            [(0usize, 4usize, 16usize), (1, 4, 8), (3, 2, 7), (2, 5, 64), (4, 3, 11)]
-        {
+        for (n_id, row_elems, seg_len) in [
+            (0usize, 4usize, 16usize),
+            (1, 4, 8),
+            (3, 2, 7),
+            (2, 5, 64),
+            (4, 3, 11),
+        ] {
             // ids must be VALID token indices for the Gather source
             // (row t = input[t*row_elems..]) — 0..n_id
             let ids: Vec<u32> = (0..n_id as u32).collect();
@@ -1231,7 +1271,10 @@ mod tests {
             let input = rows.clone(); // gather source == contig content
             for src in [
                 RowsSource::Contig(&rows),
-                RowsSource::Gather { input: &input, row_elems },
+                RowsSource::Gather {
+                    input: &input,
+                    row_elems,
+                },
             ] {
                 let want = frame_bytes(0x1234_5678, &ids, &rows, row_elems);
                 let flen = frame_len(n_id, row_elems);
@@ -1328,8 +1371,10 @@ mod kani_proofs {
                 for rank in 0..world {
                     let (lo, hi) = expert_block(n, rank, world);
                     assert!(lo <= hi && hi <= n);
-                    assert!(lo == 0 || expert_block(n, rank - 1, world).1 == lo,
-                        "blocks contiguous ascending");
+                    assert!(
+                        lo == 0 || expert_block(n, rank - 1, world).1 == lo,
+                        "blocks contiguous ascending"
+                    );
                 }
                 let mut covered = 0usize;
                 let mut covered_twice = 0usize;
@@ -1344,7 +1389,9 @@ mod kani_proofs {
                     }
                 }
                 assert_eq!(covered, n, "every expert owned exactly once");
-                let total: usize = (0..world).map(|r| expert_block(n, r, world).1 - expert_block(n, r, world).0).sum();
+                let total: usize = (0..world)
+                    .map(|r| expert_block(n, r, world).1 - expert_block(n, r, world).0)
+                    .sum();
                 assert_eq!(total, n, "blocks partition the experts");
                 let _ = covered_twice;
             }
@@ -1418,7 +1465,11 @@ mod kani_proofs {
         }
         impl SendSlotStream for One {
             fn current(&mut self) -> Result<SendSeg, A2aError> {
-                Ok(SendSeg { host: self.buf, dev: 0, len: self.len })
+                Ok(SendSeg {
+                    host: self.buf,
+                    dev: 0,
+                    len: self.len,
+                })
             }
             fn advance(&mut self, _written: usize) -> Result<(), A2aError> {
                 unreachable!("One is a single full-frame segment")
@@ -1439,8 +1490,14 @@ mod kani_proofs {
         let meta: u64 = kani::any();
         // the GATHER source: row i = input[ids[i]*RE .. ][..RE] — the
         // engine's dispatch shape (straight from the activation slice)
-        let src = RowsSource::Gather { input: &rows, row_elems: RE };
-        let mut stream = One { buf: buf.as_mut_ptr(), len: flen };
+        let src = RowsSource::Gather {
+            input: &rows,
+            row_elems: RE,
+        };
+        let mut stream = One {
+            buf: buf.as_mut_ptr(),
+            len: flen,
+        };
         let (written, pending) = {
             let mut fw = FrameWriter::new(&mut stream).unwrap();
             fill_frame(&mut fw, meta, &ids, &src).unwrap();
@@ -1456,7 +1513,10 @@ mod kani_proofs {
             (N * RE * 4) as u64,
             "payload_bytes"
         );
-        assert_eq!(u32::from_le_bytes(buf[24..28].try_into().unwrap()), N as u32);
+        assert_eq!(
+            u32::from_le_bytes(buf[24..28].try_into().unwrap()),
+            N as u32
+        );
         // ids
         assert_eq!(u32::from_le_bytes(buf[28..32].try_into().unwrap()), 1);
         assert_eq!(u32::from_le_bytes(buf[32..36].try_into().unwrap()), 0);
@@ -1498,7 +1558,9 @@ mod kani_proofs {
                 for &tok in toks {
                     assert!(tok < 4);
                     assert_ne!(tok as u32 % 3, dst as u32 % 3, "home rows only");
-                    assert!(sel[tok].iter().any(|&e| expert_owner(9, e, 3) == dst as u32));
+                    assert!(sel[tok]
+                        .iter()
+                        .any(|&e| expert_owner(9, e, 3) == dst as u32));
                 }
             }
         }

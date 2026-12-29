@@ -138,10 +138,7 @@ fn max_seg_matches_schedule() {
     let cfg = cfg_for(3, 35, 8, 4);
     let m = max_seg_elems(&cfg);
     for r in 0..3 {
-        let c = RingConfig {
-            rank: r,
-            ..cfg
-        };
+        let c = RingConfig { rank: r, ..cfg };
         assert!(send_schedule(&c).iter().all(|s| s.ehi - s.elo <= m));
     }
     assert!(m <= 8);

@@ -121,7 +121,8 @@ fn main() {
     let mut ctx = RingCtx::default();
 
     if mode == "gate" {
-        wire.fill_input(&|r, i| prng_f32(args.seed, r, i)).expect("fill");
+        wire.fill_input(&|r, i| prng_f32(args.seed, r, i))
+            .expect("fill");
         let inputs: Vec<Vec<f32>> = (0..args.world)
             .map(|r| (0..args.elems).map(|i| prng_f32(args.seed, r, i)).collect())
             .collect();
@@ -151,7 +152,11 @@ fn main() {
         } else {
             eprintln!(
                 "RING_RANK_FAIL rank={} world={} mismatches={}/{} first={:?}",
-                args.rank, args.world, mismatches, exp.len(), first
+                args.rank,
+                args.world,
+                mismatches,
+                exp.len(),
+                first
             );
             std::process::exit(1);
         }

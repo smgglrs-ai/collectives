@@ -373,9 +373,9 @@ const MMAP_CMD_SHIFT: u64 = 8;
 // kernel include/linux/mlx5/qp.h
 const WQE_BB: usize = 64; // MLX5_SEND_WQE_BB
 const OPCODE_RDMA_WRITE: u32 = 0x08; // providers/mlx5/mlx5dv.h enum: 0x08 is
-// RDMA_WRITE; 0x0a is SEND — the bw stream was silently posting SENDs (the
-// CQE class hung on RNR NAK + rnr_retry=7=infinite with the responder's one
-// RWQE consumed).
+                                     // RDMA_WRITE; 0x0a is SEND — the bw stream was silently posting SENDs (the
+                                     // CQE class hung on RNR NAK + rnr_retry=7=infinite with the responder's one
+                                     // RWQE consumed).
 const OPCODE_RDMA_WRITE_WITH_IMM: u32 = 0x09;
 const CTRL_WQE_INDEX_SHIFT: u32 = 8;
 const CTRL_QPN_SHIFT: u32 = 8;
@@ -492,9 +492,12 @@ extern "C" {
 
 pub fn page_size() -> usize {
     let v = unsafe { getpagesize() } as usize;
-    if v == 0 { 4096 } else { v }
+    if v == 0 {
+        4096
+    } else {
+        v
+    }
 }
-
 
 /// Page-aligned, zero-initialized heap block, freed on Drop. The kernel pins
 /// these via umem at CREATE time (UHW buf_addr/db_addr).
@@ -523,10 +526,18 @@ impl AlignedBuf {
         unsafe { (self.ptr.add(off) as *const u32).read_unaligned() }
     }
     fn rd32be(&self, off: usize) -> u32 {
-        unsafe { (self.ptr.add(off) as *const u32).read_unaligned().swap_bytes() }
+        unsafe {
+            (self.ptr.add(off) as *const u32)
+                .read_unaligned()
+                .swap_bytes()
+        }
     }
     fn rd16be(&self, off: usize) -> u16 {
-        unsafe { (self.ptr.add(off) as *const u16).read_unaligned().swap_bytes() }
+        unsafe {
+            (self.ptr.add(off) as *const u16)
+                .read_unaligned()
+                .swap_bytes()
+        }
     }
     fn rd8(&self, off: usize) -> u8 {
         unsafe { *self.ptr.add(off) }
@@ -550,7 +561,12 @@ fn errno_of(e: &std::io::Error) -> i32 {
 
 /// Serialize a struct into a command buffer without padding hazards.
 fn bytes_of<T>(v: &T) -> &[u8] {
-    unsafe { std::slice::from_raw_parts(std::ptr::addr_of!(*v) as *const u8, std::mem::size_of::<T>()) }
+    unsafe {
+        std::slice::from_raw_parts(
+            std::ptr::addr_of!(*v) as *const u8,
+            std::mem::size_of::<T>(),
+        )
+    }
 }
 
 pub struct UvContext {
@@ -592,10 +608,9 @@ impl UvContext {
                 fn linux_minor(dev: u64) -> u32 {
                     ((dev & 0xff) | ((dev >> 12) & 0xfff_ff00_u64)) as u32
                 }
-                let sysfs = std::fs::read_to_string(format!(
-                    "/sys/class/infiniband/{dev_name}/dev"
-                ))
-                .map_err(|e| RingError(format!("uverbs: sysfs dev {dev_name}: {e}")))?;
+                let sysfs =
+                    std::fs::read_to_string(format!("/sys/class/infiniband/{dev_name}/dev"))
+                        .map_err(|e| RingError(format!("uverbs: sysfs dev {dev_name}: {e}")))?;
                 let mut it = sysfs.trim().split(':');
                 let major: u32 = it.next().unwrap_or("").parse().unwrap_or(u32::MAX);
                 let minor: u32 = it.next().unwrap_or("").parse().unwrap_or(u32::MAX);
@@ -649,10 +664,9 @@ impl UvContext {
         let mut body = vec![0u8; 8 + 32];
         body[..8].copy_from_slice(&(resp_cell.as_ptr() as u64).to_ne_bytes());
         body[8..].copy_from_slice(bytes_of(&req));
-        let out_words =
-            (std::mem::size_of::<GetContextResp>() + std::mem::size_of::<Mlx5AllocUcontextResp>())
-                as u16
-                / 4; // core 8 + UHW 72
+        let out_words = (std::mem::size_of::<GetContextResp>()
+            + std::mem::size_of::<Mlx5AllocUcontextResp>()) as u16
+            / 4; // core 8 + UHW 72
         Self::cmd(&fd, CMD_GET_CONTEXT, out_words, &body)?;
         let full = resp_cell.get();
         let get_resp = full.core;
@@ -662,15 +676,22 @@ impl UvContext {
                 "uverbs: kernel rejected GET_CONTEXT (write ABI disabled?)".into(),
             ));
         }
-        let async_fd = unsafe {
-            File::from(std::os::fd::OwnedFd::from_raw_fd(get_resp.async_fd as i32))
-        };
+        let async_fd =
+            unsafe { File::from(std::os::fd::OwnedFd::from_raw_fd(get_resp.async_fd as i32)) };
 
-        let uars_per_page = if uctx.num_uars_per_page > 0 { uctx.num_uars_per_page as usize } else { sp / UAR_BYTES };
+        let uars_per_page = if uctx.num_uars_per_page > 0 {
+            uctx.num_uars_per_page as usize
+        } else {
+            sp / UAR_BYTES
+        };
         // kernel set_ucontext_resp: bf_reg_size = 1 << log_bf_reg_size —
         // already a BYTE size (512 on GB10), NOT a shift. Fallback 512 if
         // the kernel left it 0 (no WC support).
-        let bf_reg_size = if uctx.bf_reg_size > 0 { uctx.bf_reg_size as usize } else { 512 };
+        let bf_reg_size = if uctx.bf_reg_size > 0 {
+            uctx.bf_reg_size as usize
+        } else {
+            512
+        };
         let bfregs_per_sys_page = uars_per_page * NON_FP_BFREGS_PER_UAR;
         let aligned_total = 64usize.div_ceil(bfregs_per_sys_page) * bfregs_per_sys_page;
         let num_static_pages = aligned_total / bfregs_per_sys_page;
@@ -700,9 +721,7 @@ impl UvContext {
                     continue 'pages;
                 }
             }
-            return Err(RingError(format!(
-                "uverbs: UAR sys page {idx} mmap failed"
-            )));
+            return Err(RingError(format!("uverbs: UAR sys page {idx} mmap failed")));
         }
 
         let mut me = UvContext {
@@ -734,7 +753,11 @@ impl UvContext {
         if command >= CMD_THRESHOLD {
             return Err(RingError(format!("uverbs: bad command {command}")));
         }
-        let hdr = CmdHdr { command, in_words: (8 + body.len() as u16) / 4, out_words };
+        let hdr = CmdHdr {
+            command,
+            in_words: (8 + body.len() as u16) / 4,
+            out_words,
+        };
         let mut full = Vec::with_capacity(8 + body.len());
         full.extend_from_slice(bytes_of(&hdr));
         full.extend_from_slice(body);
@@ -807,7 +830,12 @@ impl UvContext {
             .ok_or_else(|| RingError("uverbs: no RoCE v2 gid".into()))
     }
 
-    pub fn reg_mr(&self, ptr: *mut u8, len: usize, access: u32) -> Result<(u32, u32, u32), RingError> {
+    pub fn reg_mr(
+        &self,
+        ptr: *mut u8,
+        len: usize,
+        access: u32,
+    ) -> Result<(u32, u32, u32), RingError> {
         let cell: std::cell::Cell<RegMrResp> = std::cell::Cell::default();
         let req = RegMr {
             response: cell.as_ptr() as u64,
@@ -895,7 +923,9 @@ impl UvContext {
         Self::cmd(
             &self.fd,
             CMD_CREATE_CQ,
-            (std::mem::size_of::<CreateCqCoreResp>() + std::mem::size_of::<Mlx5IbCreateCqResp>()) as u16 / 4,
+            (std::mem::size_of::<CreateCqCoreResp>() + std::mem::size_of::<Mlx5IbCreateCqResp>())
+                as u16
+                / 4,
             &body,
         )?;
         let resp = resp_cell.get();
@@ -1001,7 +1031,6 @@ impl UvCq {
         self.cqn
     }
 
-
     /// Register the SQ wqe_counter -> tag mapping when posting (the CQE REQ
     /// reports the WQE index; REQ_OK CQEs do not echo the imm).
     pub fn note_send_tag(&mut self, wqe_counter: u16, tag: u64) {
@@ -1059,7 +1088,8 @@ impl UvCq {
         };
         // Consume + publish the consumer index (mlx5_cq_set_ci dbrec).
         self.cons_index += 1;
-        self.dbrec.wr32be(CQ_SET_CI_DBR * 4, self.cons_index & 0xffffff);
+        self.dbrec
+            .wr32be(CQ_SET_CI_DBR * 4, self.cons_index & 0xffffff);
         Ok(Some(wc))
     }
 
@@ -1121,7 +1151,11 @@ impl UvCq {
         let sn = self.arm_sn & 3;
         self.arm_sn += 1;
         let ci = self.cons_index & 0xffffff;
-        let cmd = if solicited_only { CQ_DB_REQ_NOT_SOL } else { CQ_DB_REQ_NOT };
+        let cmd = if solicited_only {
+            CQ_DB_REQ_NOT_SOL
+        } else {
+            CQ_DB_REQ_NOT
+        };
         let db0 = sn << 28 | cmd | ci;
         self.dbrec.wr32be(CQ_ARM_DBR * 4, db0);
         fence(Ordering::SeqCst);
@@ -1135,9 +1169,7 @@ impl UvCq {
     /// Read one comp-channel event (blocking). Returns the cq_handle.
     pub fn wait_event(comp_channel: &File) -> Result<u32, RingError> {
         let cell: std::cell::Cell<CompEventDesc> = std::cell::Cell::default();
-        let buf = unsafe {
-            std::slice::from_raw_parts_mut(cell.as_ptr() as *mut u8, 8)
-        };
+        let buf = unsafe { std::slice::from_raw_parts_mut(cell.as_ptr() as *mut u8, 8) };
         let mut f: &File = comp_channel;
         f.read_exact(buf)
             .map_err(|e| RingError(format!("uverbs: comp event: {}", errno_of(&e))))?;
@@ -1352,8 +1384,13 @@ impl UvQp {
     ) -> Result<(), RingError> {
         let mut mq = ModifyQp::default();
         mq.qp_handle = self.handle;
-        mq.attr_mask = QP_STATE | QP_AV | QP_PATH_MTU | QP_DEST_QPN | QP_RQ_PSN
-            | QP_MAX_DEST_RD_ATOMIC | QP_MIN_RNR_TIMER;
+        mq.attr_mask = QP_STATE
+            | QP_AV
+            | QP_PATH_MTU
+            | QP_DEST_QPN
+            | QP_RQ_PSN
+            | QP_MAX_DEST_RD_ATOMIC
+            | QP_MIN_RNR_TIMER;
         mq.qp_state = QPS_RTR;
         mq.path_mtu = path_mtu;
         mq.dest_qp_num = dest_qpn;
@@ -1374,8 +1411,8 @@ impl UvQp {
     pub fn to_rts(&mut self, ctx: &UvContext) -> Result<(), RingError> {
         let mut mq = ModifyQp::default();
         mq.qp_handle = self.handle;
-        mq.attr_mask = QP_STATE | QP_SQ_PSN | QP_TIMEOUT | QP_RETRY_CNT | QP_RNR_RETRY
-            | QP_MAX_QP_RD_ATOMIC;
+        mq.attr_mask =
+            QP_STATE | QP_SQ_PSN | QP_TIMEOUT | QP_RETRY_CNT | QP_RNR_RETRY | QP_MAX_QP_RD_ATOMIC;
         mq.qp_state = QPS_RTS;
         mq.sq_psn = 0;
         mq.timeout = 14; // oracle values
@@ -1411,9 +1448,9 @@ impl UvQp {
         };
         let op = opcode | ((self.cur_post & 0xffff) << CTRL_WQE_INDEX_SHIFT);
         let ds = 3u32; // ctrl + raddr + one dseg, in 16-byte units
-        // ctrl layout (kernel include/linux/mlx5/qp.h struct mlx5_wqe_ctrl_seg):
-        // opmod_idx_opcode@0, qpn_ds@4, signature@8, rsvd@9..11, fm_ce_se@11,
-        // imm@12..16.
+                       // ctrl layout (kernel include/linux/mlx5/qp.h struct mlx5_wqe_ctrl_seg):
+                       // opmod_idx_opcode@0, qpn_ds@4, signature@8, rsvd@9..11, fm_ce_se@11,
+                       // imm@12..16.
         self.wq.wr32be(wqe, op);
         self.wq.wr32be(wqe + 4, ds | (self.qpn << CTRL_QPN_SHIFT));
         unsafe { *self.wq.ptr.add(wqe + 8) = 0 } // signature
@@ -1449,8 +1486,7 @@ impl UvQp {
         let buf64 = unsafe { self.bf_reg.add(self.bf_offset) };
         unsafe {
             for i in (0..64usize).step_by(8) {
-                let v = self.wq.rd32(wqe + i) as u64
-                    | (self.wq.rd32(wqe + i + 4) as u64) << 32;
+                let v = self.wq.rd32(wqe + i) as u64 | (self.wq.rd32(wqe + i + 4) as u64) << 32;
                 (buf64.add(i) as *mut u64).write_unaligned(v);
             }
         }
@@ -1464,7 +1500,12 @@ impl UvQp {
     /// providers/mlx5/qp.c writes the dsegs at wqe+0; max_gs = wqe_size/16);
     /// a garbage first dseg (e.g. lkey 0) makes the responder NAK and the
     /// requester retry forever — the silent-hang failure mode.
-    pub fn post_recv(&mut self, local_addr: u64, lkey: u32, byte_count: u32) -> Result<(), RingError> {
+    pub fn post_recv(
+        &mut self,
+        local_addr: u64,
+        lkey: u32,
+        byte_count: u32,
+    ) -> Result<(), RingError> {
         if self.rq_cnt == 0 {
             return Err(RingError("uverbs: post_recv on an RQ-less QP".into()));
         }
@@ -1583,13 +1624,17 @@ mod tests {
             0x0000_0039
         );
         assert_eq!(
-            QP_STATE | QP_AV | QP_PATH_MTU | QP_DEST_QPN | QP_RQ_PSN
-                | QP_MAX_DEST_RD_ATOMIC | QP_MIN_RNR_TIMER,
+            QP_STATE
+                | QP_AV
+                | QP_PATH_MTU
+                | QP_DEST_QPN
+                | QP_RQ_PSN
+                | QP_MAX_DEST_RD_ATOMIC
+                | QP_MIN_RNR_TIMER,
             0x0012_9181
         );
         assert_eq!(
-            QP_STATE | QP_SQ_PSN | QP_TIMEOUT | QP_RETRY_CNT | QP_RNR_RETRY
-                | QP_MAX_QP_RD_ATOMIC,
+            QP_STATE | QP_SQ_PSN | QP_TIMEOUT | QP_RETRY_CNT | QP_RNR_RETRY | QP_MAX_QP_RD_ATOMIC,
             0x0001_2e01
         );
     }

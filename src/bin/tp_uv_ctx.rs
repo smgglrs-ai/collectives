@@ -50,7 +50,17 @@ struct Cu {
     module_load_data: unsafe extern "C" fn(*mut u64, *const u8) -> i32,
     module_get_function: unsafe extern "C" fn(*mut u64, u64, *const u8) -> i32,
     launch_kernel: unsafe extern "C" fn(
-        u64, u32, u32, u32, u32, u32, u32, u32, u64, *mut *mut u8, *mut *mut u8,
+        u64,
+        u32,
+        u32,
+        u32,
+        u32,
+        u32,
+        u32,
+        u32,
+        u64,
+        *mut *mut u8,
+        *mut *mut u8,
     ) -> i32,
     stream_sync: unsafe extern "C" fn(u64) -> i32,
 }
@@ -62,7 +72,10 @@ fn cu_open() -> Cu {
     unsafe {
         extern "C" {
             fn dlopen(path: *const std::ffi::c_char, flags: i32) -> *mut std::ffi::c_void;
-            fn dlsym(handle: *mut std::ffi::c_void, name: *const std::ffi::c_char) -> *mut std::ffi::c_void;
+            fn dlsym(
+                handle: *mut std::ffi::c_void,
+                name: *const std::ffi::c_char,
+            ) -> *mut std::ffi::c_void;
         }
         let lib = dlopen(b"libcuda.so.1\0".as_ptr().cast(), 2);
         assert!(!lib.is_null(), "dlopen libcuda.so.1 failed");
@@ -109,7 +122,10 @@ fn cu_open() -> Cu {
                 unsafe extern "C" fn(*mut u64, usize) -> i32,
                 ["cuMemAlloc_v2", "cuMemAlloc"]
             ),
-            mem_free: tfn2!(unsafe extern "C" fn(u64) -> i32, ["cuMemFree_v2", "cuMemFree"]),
+            mem_free: tfn2!(
+                unsafe extern "C" fn(u64) -> i32,
+                ["cuMemFree_v2", "cuMemFree"]
+            ),
             host_alloc: tfn2!(
                 unsafe extern "C" fn(*mut u64, usize, u32) -> i32,
                 ["cuMemHostAlloc_v2", "cuMemHostAlloc"]
@@ -136,7 +152,17 @@ fn cu_open() -> Cu {
             ),
             launch_kernel: tfn2!(
                 unsafe extern "C" fn(
-                    u64, u32, u32, u32, u32, u32, u32, u32, u64, *mut *mut u8, *mut *mut u8,
+                    u64,
+                    u32,
+                    u32,
+                    u32,
+                    u32,
+                    u32,
+                    u32,
+                    u32,
+                    u64,
+                    *mut *mut u8,
+                    *mut *mut u8,
                 ) -> i32,
                 ["cuLaunchKernel"]
             ),
@@ -260,7 +286,17 @@ impl Leg {
         let mut params: [*mut u8; 1] = [&d as *const u64 as *mut u8];
         let rc = unsafe {
             (self.cu.launch_kernel)(
-                f, 1, 1, 1, 1, 1, 1, 0, 0, params.as_mut_ptr(), std::ptr::null_mut(),
+                f,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                0,
+                0,
+                params.as_mut_ptr(),
+                std::ptr::null_mut(),
             )
         };
         self.say("activate_launch_rc", rc);
@@ -298,10 +334,7 @@ fn main() {
         .find(|n| **n == name)
         .copied()
         .unwrap_or_else(|| {
-            eprintln!(
-                "usage: tp-uv-ctx {}",
-                static_names.join("|")
-            );
+            eprintln!("usage: tp-uv-ctx {}", static_names.join("|"));
             std::process::exit(2);
         });
     let leg = Leg::new(name);
@@ -431,7 +464,9 @@ fn leg_optb(leg: &Leg) -> Result<(), String> {
     leg.say("getptr_hostalloc_primary_rc", rc);
     leg.say("getptr_hostalloc_primary_dp", format!("{dp:#x}"));
     if rc != 0 || dp == 0 {
-        return Err(format!("getptr under primary for cuMemHostAlloc: rc={rc} dp={dp:#x}"));
+        return Err(format!(
+            "getptr under primary for cuMemHostAlloc: rc={rc} dp={dp:#x}"
+        ));
     }
     // the NIC half: ibv reg_mr on the CUDA-allocated pages.
     let dev = std::env::var("UV_DEV").unwrap_or_else(|_| "mlx5_0".into());

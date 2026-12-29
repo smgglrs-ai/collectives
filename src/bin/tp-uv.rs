@@ -10,8 +10,8 @@
 //! no RWQEs, so the server side is a bare registered buffer).
 
 use std::io::{Read, Write};
-use std::os::fd::AsRawFd;
 use std::net::TcpStream;
+use std::os::fd::AsRawFd;
 
 use tp_ring::uverbs::{UvContext, UvCq, UvQp, UvWc, ACCESS_LOCAL_WRITE, ACCESS_REMOTE_WRITE};
 
@@ -22,7 +22,10 @@ fn main() {
     match a1.as_str() {
         "pair-server" => {
             let dev = std::env::args().nth(2).unwrap_or_else(|| "mlx5_0".into());
-            let port: u16 = std::env::args().nth(3).and_then(|s| s.parse().ok()).unwrap_or(18515);
+            let port: u16 = std::env::args()
+                .nth(3)
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(18515);
             pair_server(&dev, port);
         }
         "bw" => {
@@ -46,19 +49,40 @@ fn main() {
             // back-to-back burst of writes against a pair-server, WQE bytes
             // dumped, every CQE printed.
             let peer = std::env::args().nth(2).expect("peer");
-            let plain = std::env::args().nth(3).map(|s| s == "plain").unwrap_or(false);
-            let len: usize = std::env::args().nth(4).and_then(|s| s.parse().ok()).unwrap_or(4096);
-            let count: u32 = std::env::args().nth(5).and_then(|s| s.parse().ok()).unwrap_or(1);
-            let port: u16 = std::env::args().nth(6).and_then(|s| s.parse().ok()).unwrap_or(18515);
+            let plain = std::env::args()
+                .nth(3)
+                .map(|s| s == "plain")
+                .unwrap_or(false);
+            let len: usize = std::env::args()
+                .nth(4)
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(4096);
+            let count: u32 = std::env::args()
+                .nth(5)
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(1);
+            let port: u16 = std::env::args()
+                .nth(6)
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(18515);
             one_shot(&peer, port, plain, len, count);
         }
         "lat" => {
             // criterion (b): small-write completion latency, poll-driven vs
             // comp-channel-driven. lat <ip> [len] [iters] [port]
             let peer = std::env::args().nth(2).expect("peer");
-            let len: usize = std::env::args().nth(3).and_then(|s| s.parse().ok()).unwrap_or(64);
-            let iters: usize = std::env::args().nth(4).and_then(|s| s.parse().ok()).unwrap_or(1000);
-            let port: u16 = std::env::args().nth(5).and_then(|s| s.parse().ok()).unwrap_or(18515);
+            let len: usize = std::env::args()
+                .nth(3)
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(64);
+            let iters: usize = std::env::args()
+                .nth(4)
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(1000);
+            let port: u16 = std::env::args()
+                .nth(5)
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(18515);
             latency(&peer, port, len, iters);
         }
         _ => probe(&format!("{a1}")), // default: loopback probe (empty = mlx5_0)
@@ -90,7 +114,9 @@ fn probe(dev: &str) {
 
     let comp = ctx.create_comp_channel().expect("comp channel");
     println!("comp_channel: fd={}", comp.as_raw_fd());
-    let mut cq = ctx.create_cq(64, Some(comp.as_raw_fd()), 0).expect("create_cq");
+    let mut cq = ctx
+        .create_cq(64, Some(comp.as_raw_fd()), 0)
+        .expect("create_cq");
     println!("cq: handle={} cqn={}", cq.handle, cq.cqn());
 
     let mut qp1 = UvQp::create(&ctx, &cq, 64, 64).expect("qp1");
@@ -110,7 +136,8 @@ fn probe(dev: &str) {
 
     // recv on qp2 (consumed by the WRITE_WITH_IMM) — real sink length
     // (uvpair.c parity: rs.length = MSG)
-    qp2.post_recv(mem_ptr as u64, lkey, 4096).expect("post_recv");
+    qp2.post_recv(mem_ptr as u64, lkey, 4096)
+        .expect("post_recv");
     // the write: 4096 B from mem[0..] to remote mem+8192 (own MR), imm tag
     qp1.post_write(
         &mut cq,
@@ -174,7 +201,9 @@ fn latency(peer: &str, tcp_port: u16, len: usize, iters: usize) {
     let mem = vec![0x5au8; len.max(64)].into_boxed_slice();
     let mem_ptr = mem.as_ptr() as *mut u8;
     let payload = mem.len();
-    let (_mr, lkey, _rk) = ctx.reg_mr(mem_ptr, payload, ACCESS_LOCAL_WRITE).expect("reg_mr");
+    let (_mr, lkey, _rk) = ctx
+        .reg_mr(mem_ptr, payload, ACCESS_LOCAL_WRITE)
+        .expect("reg_mr");
     let comp = ctx.create_comp_channel().expect("chan");
     let mut cq = ctx.create_cq(128, Some(comp.as_raw_fd()), 0).expect("cq");
     let mut qp = UvQp::create(&ctx, &cq, 64, 0).expect("qp");
@@ -183,14 +212,33 @@ fn latency(peer: &str, tcp_port: u16, len: usize, iters: usize) {
     let (peer_qpn, peer_rkey, peer_va, peer_gid) = recv_record(&mut tcp);
     let (gi, gid) = ctx.pick_gid(PORT_NUM, port.gid_tbl_len).unwrap();
     send_record(&mut tcp, qp.qpn, 0, mem_ptr as u64, gid);
-    qp.to_rtr(&ctx, peer_qpn, peer_gid, gi as u8, port.active_mtu, PORT_NUM).expect("RTR");
+    qp.to_rtr(
+        &ctx,
+        peer_qpn,
+        peer_gid,
+        gi as u8,
+        port.active_mtu,
+        PORT_NUM,
+    )
+    .expect("RTR");
     qp.to_rts(&ctx).expect("RTS");
 
     // warm-up (JIT-free path, first-touch effects)
     for i in 0..5 {
-        qp.post_write(&mut cq, Some(i as u32), mem_ptr as u64, lkey, payload as u32,
-                      peer_va + (SERVER_BUF - payload) as u64, peer_rkey, i).expect("post");
-        while cq.poll().expect("poll").is_none() { std::thread::yield_now(); }
+        qp.post_write(
+            &mut cq,
+            Some(i as u32),
+            mem_ptr as u64,
+            lkey,
+            payload as u32,
+            peer_va + (SERVER_BUF - payload) as u64,
+            peer_rkey,
+            i,
+        )
+        .expect("post");
+        while cq.poll().expect("poll").is_none() {
+            std::thread::yield_now();
+        }
     }
     std::thread::sleep(std::time::Duration::from_millis(50));
 
@@ -198,9 +246,18 @@ fn latency(peer: &str, tcp_port: u16, len: usize, iters: usize) {
     let mut poll_us: Vec<f64> = Vec::with_capacity(iters);
     for i in 0..iters as u64 {
         let t0 = std::time::Instant::now();
-        qp.post_write(&mut cq, Some((5 + i) as u32), mem_ptr as u64, lkey, payload as u32,
-                      peer_va + (SERVER_BUF - payload) as u64, peer_rkey, 5 + i).expect("post");
-        while let None = cq.poll().expect("poll") { }
+        qp.post_write(
+            &mut cq,
+            Some((5 + i) as u32),
+            mem_ptr as u64,
+            lkey,
+            payload as u32,
+            peer_va + (SERVER_BUF - payload) as u64,
+            peer_rkey,
+            5 + i,
+        )
+        .expect("post");
+        while let None = cq.poll().expect("poll") {}
         poll_us.push(t0.elapsed().as_nanos() as f64 / 1000.0);
     }
     std::thread::sleep(std::time::Duration::from_millis(50));
@@ -210,10 +267,19 @@ fn latency(peer: &str, tcp_port: u16, len: usize, iters: usize) {
     for i in 0..iters as u64 {
         cq.arm(false);
         let t0 = std::time::Instant::now();
-        qp.post_write(&mut cq, Some((5 + iters as u64 + i) as u32), mem_ptr as u64, lkey, payload as u32,
-                      peer_va + (SERVER_BUF - payload) as u64, peer_rkey, 5 + iters as u64 + i).expect("post");
+        qp.post_write(
+            &mut cq,
+            Some((5 + iters as u64 + i) as u32),
+            mem_ptr as u64,
+            lkey,
+            payload as u32,
+            peer_va + (SERVER_BUF - payload) as u64,
+            peer_rkey,
+            5 + iters as u64 + i,
+        )
+        .expect("post");
         let _e = UvCq::wait_event(&comp).expect("event");
-        while let None = cq.poll().expect("poll") { }
+        while let None = cq.poll().expect("poll") {}
         ev_us.push(t0.elapsed().as_nanos() as f64 / 1000.0);
     }
     let stats = |v: &Vec<f64>, name: &str| {
@@ -221,8 +287,12 @@ fn latency(peer: &str, tcp_port: u16, len: usize, iters: usize) {
         s.sort_by(|a, b| a.partial_cmp(b).unwrap());
         let p50 = s[s.len() / 2];
         let p99 = s[(s.len() * 99) / 100];
-        println!("LAT {name}: n={} p50={p50:.1}us p99={p99:.1}us min={:.1}us max={:.1}us",
-            s.len(), s[0], s[s.len() - 1]);
+        println!(
+            "LAT {name}: n={} p50={p50:.1}us p99={p99:.1}us min={:.1}us max={:.1}us",
+            s.len(),
+            s[0],
+            s[s.len() - 1]
+        );
     };
     stats(&poll_us, "poll");
     stats(&ev_us, "comp-event");
@@ -233,13 +303,21 @@ fn latency(peer: &str, tcp_port: u16, len: usize, iters: usize) {
 /// back-to-back burst of writes, dump WQE bytes, print every CQE.
 fn one_shot(peer: &str, tcp_port: u16, plain: bool, len: usize, count: u32) {
     let ip: std::net::Ipv4Addr = peer.parse().expect("peer must be an IPv4 addr");
-    let dev = match route_dev(&ip) { Some(d) => d, None => { eprintln!("route_dev miss; defaulting mlx5_0"); "mlx5_0".into() } };
+    let dev = match route_dev(&ip) {
+        Some(d) => d,
+        None => {
+            eprintln!("route_dev miss; defaulting mlx5_0");
+            "mlx5_0".into()
+        }
+    };
     let ctx = UvContext::open(&dev).expect("open ctx");
     let port = ctx.query_port(PORT_NUM).expect("qport");
     let mem = vec![0x5au8; len.max(64)].into_boxed_slice();
     let mem_ptr = mem.as_ptr() as *mut u8;
     let payload = mem.len();
-    let (_mr, lkey, _rk) = ctx.reg_mr(mem_ptr, payload, ACCESS_LOCAL_WRITE).expect("reg_mr");
+    let (_mr, lkey, _rk) = ctx
+        .reg_mr(mem_ptr, payload, ACCESS_LOCAL_WRITE)
+        .expect("reg_mr");
     let mut cq = ctx.create_cq(64, None, 0).expect("cq");
     let mut qp = UvQp::create(&ctx, &cq, 64, 0).expect("qp");
     qp.to_init(&ctx, PORT_NUM).expect("INIT");
@@ -247,7 +325,15 @@ fn one_shot(peer: &str, tcp_port: u16, plain: bool, len: usize, count: u32) {
     let (peer_qpn, peer_rkey, peer_va, peer_gid) = recv_record(&mut tcp);
     let (own_gid_idx, own_gid) = ctx.pick_gid(PORT_NUM, port.gid_tbl_len).unwrap();
     send_record(&mut tcp, qp.qpn, 0, mem_ptr as u64, own_gid);
-    qp.to_rtr(&ctx, peer_qpn, peer_gid, own_gid_idx as u8, port.active_mtu, PORT_NUM).expect("RTR");
+    qp.to_rtr(
+        &ctx,
+        peer_qpn,
+        peer_gid,
+        own_gid_idx as u8,
+        port.active_mtu,
+        PORT_NUM,
+    )
+    .expect("RTR");
     qp.to_rts(&ctx).expect("RTS");
     eprintln!("t: qpn={} -> {peer_qpn} rkey={peer_rkey:#x} va={peer_va:#x} plain={plain} len={payload} count={count}", qp.qpn);
     let t_post = std::time::Instant::now();
@@ -275,9 +361,15 @@ fn one_shot(peer: &str, tcp_port: u16, plain: bool, len: usize, count: u32) {
                 seen += 1;
                 eprintln!("t: Send CQE tag={tag} after {:?}", t0.elapsed());
             }
-            Some(UvWc::RecvRdmaImm(imm)) => eprintln!("t: RecvRdmaImm imm={imm:#x} after {:?}", t0.elapsed()),
+            Some(UvWc::RecvRdmaImm(imm)) => {
+                eprintln!("t: RecvRdmaImm imm={imm:#x} after {:?}", t0.elapsed())
+            }
             Some(UvWc::Err(o, s)) => {
-                eprintln!("t: ERR CQE op={o} synd={s:#x} after {:?} (seen={seen} ok first)\n{}", t0.elapsed(), cq.debug_slots(4));
+                eprintln!(
+                    "t: ERR CQE op={o} synd={s:#x} after {:?} (seen={seen} ok first)\n{}",
+                    t0.elapsed(),
+                    cq.debug_slots(4)
+                );
                 break;
             }
             None => {}
@@ -287,7 +379,10 @@ fn one_shot(peer: &str, tcp_port: u16, plain: bool, len: usize, count: u32) {
             break;
         }
         if t0.elapsed() > std::time::Duration::from_secs(20) {
-            eprintln!("t: 20s elapsed, seen={seen}/{count}. CQ:\n{}", cq.debug_slots(4));
+            eprintln!(
+                "t: 20s elapsed, seen={seen}/{count}. CQ:\n{}",
+                cq.debug_slots(4)
+            );
             break;
         }
         std::thread::yield_now();
@@ -335,8 +430,12 @@ fn pair_server(dev: &str, tcp_port: u16) {
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(0);
-    let use_chan = std::env::var("UV_CQ_CHAN").map(|v| v == "1").unwrap_or(false);
-    let no_async = std::env::var("UV_NO_ASYNC").map(|v| v == "1").unwrap_or(false);
+    let use_chan = std::env::var("UV_CQ_CHAN")
+        .map(|v| v == "1")
+        .unwrap_or(false);
+    let no_async = std::env::var("UV_NO_ASYNC")
+        .map(|v| v == "1")
+        .unwrap_or(false);
     let stall_secs: u64 = std::env::var("UV_STALL_SECS")
         .ok()
         .and_then(|s| s.parse().ok())
@@ -348,7 +447,11 @@ fn pair_server(dev: &str, tcp_port: u16) {
     let mem = vec![0u8; SERVER_BUF].into_boxed_slice();
     let mem_ptr = mem.as_ptr() as *mut u8;
     let (_mr, lkey, rkey) = ctx
-        .reg_mr(mem_ptr, SERVER_BUF, ACCESS_LOCAL_WRITE | ACCESS_REMOTE_WRITE)
+        .reg_mr(
+            mem_ptr,
+            SERVER_BUF,
+            ACCESS_LOCAL_WRITE | ACCESS_REMOTE_WRITE,
+        )
         .expect("reg_mr");
     let comp = if use_chan {
         Some(ctx.create_comp_channel().expect("comp channel"))
@@ -381,7 +484,8 @@ fn pair_server(dev: &str, tcp_port: u16) {
     qp.to_init(&ctx, PORT_NUM).expect("INIT");
     // arm the full RQ window with real lkeys
     for _ in 0..depth {
-        qp.post_recv(mem_ptr as u64, lkey, rwqe_len).expect("post_recv");
+        qp.post_recv(mem_ptr as u64, lkey, rwqe_len)
+            .expect("post_recv");
     }
     eprintln!(
         "pair-server: RWQE sink byte_count={rwqe_len} cq_chan={use_chan} no_async={no_async}",
@@ -408,12 +512,22 @@ fn pair_server(dev: &str, tcp_port: u16) {
     }
 
     let listener = std::net::TcpListener::bind(("0.0.0.0", tcp_port)).expect("bind");
-    eprintln!("pair-server {dev}: listening on {tcp_port} (qpn {} rkey {rkey:#x})", qp.qpn);
+    eprintln!(
+        "pair-server {dev}: listening on {tcp_port} (qpn {} rkey {rkey:#x})",
+        qp.qpn
+    );
     let (mut tcp, _a) = listener.accept().expect("accept");
     send_record(&mut tcp, qp.qpn, rkey, mem_ptr as u64, gid);
     let (cq_qpn, _rkey2, _peer_va, peer_gid) = recv_record(&mut tcp);
-    qp.to_rtr(&ctx, cq_qpn, peer_gid, gid_idx as u8, port.active_mtu, PORT_NUM)
-        .expect("RTR");
+    qp.to_rtr(
+        &ctx,
+        cq_qpn,
+        peer_gid,
+        gid_idx as u8,
+        port.active_mtu,
+        PORT_NUM,
+    )
+    .expect("RTR");
     qp.to_rts(&ctx).expect("RTS");
     eprintln!("pair-server: RTR/RTS done, accepting writes");
 
@@ -435,7 +549,11 @@ fn pair_server(dev: &str, tcp_port: u16) {
                     break;
                 }
             }
-            if nonzero { lo = mid; } else { hi = mid - 1; }
+            if nonzero {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
         }
         lo * 4096
     };
@@ -490,7 +608,8 @@ fn pair_server(dev: &str, tcp_port: u16) {
                     if imm > *max_imm.get_or_insert(0) {
                         max_imm = Some(imm);
                     }
-                    qp.post_recv(mem_ptr as u64, lkey, rwqe_len).expect("repost recv");
+                    qp.post_recv(mem_ptr as u64, lkey, rwqe_len)
+                        .expect("repost recv");
                 }
                 UvWc::Send(_) => {}
                 UvWc::Err(o, sy) => panic!("server wc err {o} {sy:#x}\n{}", cq.debug_slots(8)),
@@ -506,7 +625,11 @@ fn pair_server(dev: &str, tcp_port: u16) {
         }
         std::thread::yield_now();
     }
-    let nonzero = || (0..SERVER_BUF).filter(|i| unsafe { *mem_ptr.add(*i) } != 0).count();
+    let nonzero = || {
+        (0..SERVER_BUF)
+            .filter(|i| unsafe { *mem_ptr.add(*i) } != 0)
+            .count()
+    };
     eprintln!("pair-server: marker seen after {:?}", t0.elapsed());
     let _ = nonzero;
     tcp.write_all(&[1u8]).expect("fin");
@@ -515,7 +638,13 @@ fn pair_server(dev: &str, tcp_port: u16) {
 
 fn bw_client(peer: &str, tcp_port: u16, msg: usize, total: u64) {
     let ip: std::net::Ipv4Addr = peer.parse().expect("peer must be an IPv4 addr");
-    let dev = match route_dev(&ip) { Some(d) => d, None => { eprintln!("no mlx5 routes to {peer}; defaulting to mlx5_0"); "mlx5_0".into() } };
+    let dev = match route_dev(&ip) {
+        Some(d) => d,
+        None => {
+            eprintln!("no mlx5 routes to {peer}; defaulting to mlx5_0");
+            "mlx5_0".into()
+        }
+    };
     let ctx = UvContext::open(&dev).expect("open ctx");
     let port = ctx.query_port(PORT_NUM).expect("qport");
     let payload = msg.max(64);
@@ -527,12 +656,18 @@ fn bw_client(peer: &str, tcp_port: u16, msg: usize, total: u64) {
     // criterion (b) probe: UV_CQ_CHAN=1 creates the CQ WITH a comp channel,
     // arms it after RTR, and logs events — if HW is withholding poll-only
     // completions, the event path may force them out.
-    let use_chan = std::env::var("UV_CQ_CHAN").map(|v| v == "1").unwrap_or(false);
+    let use_chan = std::env::var("UV_CQ_CHAN")
+        .map(|v| v == "1")
+        .unwrap_or(false);
     let cq_entries: u32 = std::env::var("UV_BW_CQ")
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(256);
-    let comp = if use_chan { Some(ctx.create_comp_channel().expect("chan")) } else { None };
+    let comp = if use_chan {
+        Some(ctx.create_comp_channel().expect("chan"))
+    } else {
+        None
+    };
     let mut cq = ctx
         .create_cq(cq_entries, comp.as_ref().map(|f| f.as_raw_fd()), 0)
         .expect("cq");
@@ -565,7 +700,10 @@ fn bw_client(peer: &str, tcp_port: u16, msg: usize, total: u64) {
     // async-event monitor: QP fatal / transport errors land here, never on
     // the CQ — the maiden cross-node run taught us to watch it. (UV_NO_ASYNC=1
     // bisects thread interference.)
-    if std::env::var("UV_NO_ASYNC").map(|v| v != "1").unwrap_or(true) {
+    if std::env::var("UV_NO_ASYNC")
+        .map(|v| v != "1")
+        .unwrap_or(true)
+    {
         let f = ctx.async_fd.try_clone().expect("clone async fd");
         std::thread::spawn(move || {
             let mut buf = [0u8; 24];
@@ -584,8 +722,15 @@ fn bw_client(peer: &str, tcp_port: u16, msg: usize, total: u64) {
         "bw: exch qpn={peer_qpn} rkey={peer_rkey:#x} va={peer_va:#x} sgid_idx={own_gid_idx} gid={:02x?}",
         peer_gid
     );
-    qp.to_rtr(&ctx, peer_qpn, peer_gid, own_gid_idx as u8, port.active_mtu, PORT_NUM)
-        .expect("RTR");
+    qp.to_rtr(
+        &ctx,
+        peer_qpn,
+        peer_gid,
+        own_gid_idx as u8,
+        port.active_mtu,
+        PORT_NUM,
+    )
+    .expect("RTR");
     qp.to_rts(&ctx).expect("RTS");
     if use_chan {
         cq.arm(false);
@@ -617,7 +762,11 @@ fn bw_client(peer: &str, tcp_port: u16, msg: usize, total: u64) {
             }
             qp.post_write(
                 &mut cq,
-                if use_imm { Some((posted & 0xffff_ffff) as u32) } else { None },
+                if use_imm {
+                    Some((posted & 0xffff_ffff) as u32)
+                } else {
+                    None
+                },
                 mem_ptr as u64,
                 lkey,
                 payload as u32,
@@ -690,8 +839,10 @@ fn route_dev(peer_ip: &std::net::Ipv4Addr) -> Option<String> {
         let ctx = UvContext::open(&dev).ok()?;
         let port = ctx.query_port(PORT_NUM).ok()?;
         let (_gi, gid) = ctx.pick_gid(PORT_NUM, port.gid_tbl_len).ok()?;
-        if gid[10] == 0xff && gid[11] == 0xff
-            && gid[12] == o[0] && gid[13] == o[1]
+        if gid[10] == 0xff
+            && gid[11] == 0xff
+            && gid[12] == o[0]
+            && gid[13] == o[1]
             && (gid[14] & 0xfe) == (o[2] & 0xfe)
         {
             return Some(dev);
