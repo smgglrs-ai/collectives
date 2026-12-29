@@ -69,14 +69,14 @@ struct CmdHdr {
 const CMD_GET_CONTEXT: u32 = 0;
 const CMD_QUERY_PORT: u32 = 2;
 const CMD_ALLOC_PD: u32 = 3;
-#[allow(dead_code)]
+#[allow(dead_code)] // ABI record: the full command-opcode table; not posted by the ring protocol
 const CMD_DEALLOC_PD: u32 = 4;
 const CMD_REG_MR: u32 = 9;
-#[allow(dead_code)]
+#[allow(dead_code)] // ABI record: the full command-opcode table; not posted by the ring protocol
 const CMD_DEREG_MR: u32 = 13;
 const CMD_CREATE_COMP_CHANNEL: u32 = 17;
 const CMD_CREATE_CQ: u32 = 18;
-#[allow(dead_code)]
+#[allow(dead_code)] // ABI record: the full command-opcode table; not posted by the ring protocol
 const CMD_DESTROY_CQ: u32 = 20;
 const CMD_CREATE_QP: u32 = 24;
 const CMD_MODIFY_QP: u32 = 26;
@@ -197,14 +197,14 @@ struct ModifyQp {
 // NOTE these are NOT the userspace IBV_QP_* bits past bit 13 (kernel has
 // ALT_PATH at 14; MIN_RNR_TIMER at 15; SQ_PSN 16; MAX_DEST 17; DEST_QPN 20).
 const QP_STATE: u32 = 1 << 0;
-#[allow(dead_code)]
+#[allow(dead_code)] // ABI record: kernel-side mask bits, kept for the full attr-bitmap table
 const QP_CUR_STATE: u32 = 1 << 1;
-#[allow(dead_code)]
+#[allow(dead_code)] // ABI record: kernel-side mask bits, kept for the full attr-bitmap table
 const QP_EN_SQD_ASYNC_NOTIFY: u32 = 1 << 2;
 const QP_ACCESS_FLAGS: u32 = 1 << 3;
 const QP_PKEY_INDEX: u32 = 1 << 4;
 const QP_PORT: u32 = 1 << 5;
-#[allow(dead_code)]
+#[allow(dead_code)] // ABI record: kernel-side mask bits, kept for the full attr-bitmap table
 const QP_QKEY: u32 = 1 << 6;
 const QP_AV: u32 = 1 << 7;
 const QP_PATH_MTU: u32 = 1 << 8;
@@ -213,7 +213,7 @@ const QP_RETRY_CNT: u32 = 1 << 10;
 const QP_RNR_RETRY: u32 = 1 << 11;
 const QP_RQ_PSN: u32 = 1 << 12;
 const QP_MAX_QP_RD_ATOMIC: u32 = 1 << 13;
-#[allow(dead_code)]
+#[allow(dead_code)] // ABI record: kernel-side mask bits, kept for the full attr-bitmap table
 const QP_ALT_PATH: u32 = 1 << 14;
 const QP_MIN_RNR_TIMER: u32 = 1 << 15;
 const QP_SQ_PSN: u32 = 1 << 16;
@@ -572,7 +572,6 @@ fn bytes_of<T>(v: &T) -> &[u8] {
 pub struct UvContext {
     pub fd: File,
     pub async_fd: File,
-    #[allow(dead_code)]
     pub dev_name: String,
     pub num_comp_vectors: u32,
     pub uctx: Mlx5AllocUcontextResp,

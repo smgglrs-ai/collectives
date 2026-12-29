@@ -32,15 +32,15 @@
 
 use tp_ring::uverbs;
 
+// The dlopen'd CUDA driver API table: fn-pointer records of the C API,
+// complex by nature (mirrors cuXxx signatures one-for-one).
 #[allow(clippy::type_complexity)]
 struct Cu {
     init: unsafe extern "C" fn(i32) -> i32,
     device_get: unsafe extern "C" fn(*mut i32, i32) -> i32,
     primary_ctx_retain: unsafe extern "C" fn(*mut u64, i32) -> i32,
-    primary_ctx_release: unsafe extern "C" fn(i32) -> i32,
     ctx_create: unsafe extern "C" fn(*mut u64, u32, i32) -> i32,
     ctx_set_current: unsafe extern "C" fn(u64) -> i32,
-    ctx_get_current: unsafe extern "C" fn(*mut u64) -> i32,
     mem_alloc: unsafe extern "C" fn(*mut u64, usize) -> i32,
     mem_free: unsafe extern "C" fn(u64) -> i32,
     host_alloc: unsafe extern "C" fn(*mut u64, usize, u32) -> i32,
@@ -77,9 +77,9 @@ fn cu_open() -> Cu {
                 name: *const std::ffi::c_char,
             ) -> *mut std::ffi::c_void;
         }
-        let lib = dlopen(b"libcuda.so.1\0".as_ptr().cast(), 2);
+        let lib = dlopen(c"libcuda.so.1".as_ptr(), 2);
         assert!(!lib.is_null(), "dlopen libcuda.so.1 failed");
-        let mut sym = |names: &[&str]| -> *mut std::ffi::c_void {
+        let sym = |names: &[&str]| -> *mut std::ffi::c_void {
             for n in names {
                 let c = std::ffi::CString::new(*n).unwrap().into_raw();
                 let p = dlsym(lib, c);
@@ -102,10 +102,6 @@ fn cu_open() -> Cu {
                 unsafe extern "C" fn(*mut u64, i32) -> i32,
                 ["cuDevicePrimaryCtxRetain_v2", "cuDevicePrimaryCtxRetain"]
             ),
-            primary_ctx_release: tfn2!(
-                unsafe extern "C" fn(i32) -> i32,
-                ["cuDevicePrimaryCtxRelease_v2", "cuDevicePrimaryCtxRelease"]
-            ),
             ctx_create: tfn2!(
                 unsafe extern "C" fn(*mut u64, u32, i32) -> i32,
                 ["cuCtxCreate_v2", "cuCtxCreate"]
@@ -113,10 +109,6 @@ fn cu_open() -> Cu {
             ctx_set_current: tfn2!(
                 unsafe extern "C" fn(u64) -> i32,
                 ["cuCtxSetCurrent_v2", "cuCtxSetCurrent"]
-            ),
-            ctx_get_current: tfn2!(
-                unsafe extern "C" fn(*mut u64) -> i32,
-                ["cuCtxGetCurrent_v2", "cuCtxGetCurrent"]
             ),
             mem_alloc: tfn2!(
                 unsafe extern "C" fn(*mut u64, usize) -> i32,
@@ -278,7 +270,7 @@ impl Leg {
             return rc;
         }
         let mut f = 0u64;
-        let rc = unsafe { (self.cu.module_get_function)(&mut f, module, b"bump\0".as_ptr()) };
+        let rc = unsafe { (self.cu.module_get_function)(&mut f, module, c"bump".as_ptr().cast()) };
         self.say("activate_getfn_rc", rc);
         if rc != 0 {
             return rc;
@@ -411,7 +403,7 @@ fn leg_register(leg: &Leg) -> Result<(), String> {
 /// sequence — retain the primary, alloc under it. The DriverError(2)
 /// attribution leg.
 fn leg_created_then_primary(leg: &Leg) -> Result<(), String> {
-    let (cctx, rc) = leg.created();
+    let (_cctx, rc) = leg.created();
     if rc != 0 {
         return Err(format!("cuCtxCreate rc={rc}"));
     }

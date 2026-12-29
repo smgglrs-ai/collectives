@@ -60,7 +60,7 @@ fn parse_args() -> Args {
     let mut i = 0;
     while i < argv.len() {
         let arg = &argv[i];
-        let mut take = |i: &mut usize| -> String {
+        let take = |i: &mut usize| -> String {
             *i += 1;
             argv[*i].clone()
         };

@@ -85,13 +85,13 @@ fn main() {
                 .unwrap_or(18515);
             latency(&peer, port, len, iters);
         }
-        _ => probe(&format!("{a1}")), // default: loopback probe (empty = mlx5_0)
+        _ => probe(&a1), // default: loopback probe (empty = mlx5_0)
     }
 }
 
 fn probe(dev: &str) {
     let dev = if dev.is_empty() { "mlx5_0" } else { dev };
-    let ctx = UvContext::open(&dev).expect("open context");
+    let ctx = UvContext::open(dev).expect("open context");
     println!(
         "ctx: num_comp_vectors={} tot_bfregs={} bf_reg_size={} num_uars_per_page={}",
         ctx.num_comp_vectors, ctx.uctx.tot_bfregs, ctx.uctx.bf_reg_size, ctx.uctx.num_uars_per_page
@@ -257,7 +257,7 @@ fn latency(peer: &str, tcp_port: u16, len: usize, iters: usize) {
             5 + i,
         )
         .expect("post");
-        while let None = cq.poll().expect("poll") {}
+        while cq.poll().expect("poll").is_none() {}
         poll_us.push(t0.elapsed().as_nanos() as f64 / 1000.0);
     }
     std::thread::sleep(std::time::Duration::from_millis(50));
@@ -279,7 +279,7 @@ fn latency(peer: &str, tcp_port: u16, len: usize, iters: usize) {
         )
         .expect("post");
         let _e = UvCq::wait_event(&comp).expect("event");
-        while let None = cq.poll().expect("poll") {}
+        while cq.poll().expect("poll").is_none() {}
         ev_us.push(t0.elapsed().as_nanos() as f64 / 1000.0);
     }
     let stats = |v: &Vec<f64>, name: &str| {
@@ -466,11 +466,8 @@ fn pair_server(dev: &str, tcp_port: u16) {
         std::thread::spawn(move || {
             use std::io::Read;
             let mut buf = [0u8; 24];
-            loop {
-                match (&f).read_exact(&mut buf) {
-                    Ok(()) => eprintln!("[server async] {:02x?}", buf),
-                    Err(_) => break,
-                }
+            while let Ok(()) = (&f).read_exact(&mut buf) {
+                eprintln!("[server async] {:02x?}", buf);
             }
         });
     }
@@ -498,14 +495,9 @@ fn pair_server(dev: &str, tcp_port: u16) {
             use std::io::Read;
             let mut buf = [0u8; 8];
             let mut ev = 0usize;
-            loop {
-                match (&f).read_exact(&mut buf) {
-                    Ok(()) => {
-                        ev += 1;
-                        eprintln!("[server comp event #{ev}] cq_handle raw={:02x?}", buf);
-                    }
-                    Err(_) => break,
-                }
+            while let Ok(()) = (&f).read_exact(&mut buf) {
+                ev += 1;
+                eprintln!("[server comp event #{ev}] cq_handle raw={:02x?}", buf);
             }
         });
         cq.arm(false);
@@ -540,7 +532,7 @@ fn pair_server(dev: &str, tcp_port: u16) {
         let mut lo = 0usize;
         let mut hi = high;
         while lo < hi {
-            let mid = (lo + hi + 1) / 2;
+            let mid = (lo + hi).div_ceil(2);
             let base = (mid * 4096).min(SERVER_BUF - 8);
             let mut nonzero = false;
             for i in (0..4096usize).step_by(64) {
@@ -707,13 +699,8 @@ fn bw_client(peer: &str, tcp_port: u16, msg: usize, total: u64) {
         let f = ctx.async_fd.try_clone().expect("clone async fd");
         std::thread::spawn(move || {
             let mut buf = [0u8; 24];
-            loop {
-                if let Ok(n) = (&f).read_exact(&mut buf) {
-                    let _ = n;
-                    eprintln!("[async] {:02x?}", buf);
-                } else {
-                    break;
-                }
+            while let Ok(()) = (&f).read_exact(&mut buf) {
+                eprintln!("[async] {:02x?}", buf);
             }
         });
     }

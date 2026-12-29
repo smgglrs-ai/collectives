@@ -1530,7 +1530,6 @@ impl UvWire {
     /// Post one a2a segment: copy into the send-mirror slot, then
     /// [`a2a_post_slot`] (the copy arm — the TEMPURA_NO_ZCP_A2A bisect
     /// and the unsupported-shape fallback).
-    #[allow(clippy::too_many_arguments)]
     fn a2a_post_seg(
         &mut self,
         fwd: bool,

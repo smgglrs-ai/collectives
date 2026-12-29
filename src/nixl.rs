@@ -88,7 +88,6 @@ pub struct NixlWire {
     /// trusted to pick the reachable one per ep).
     pred_agent: Option<Agent>,
     rank: u32,
-    slots: usize,
     slot_elems: usize,
     pub data: Dram<f32>,
     stage: Dram<f32>,
@@ -302,7 +301,6 @@ impl NixlWire {
             agent,
             pred_agent,
             rank: cfg.rank,
-            slots: cfg.slots,
             slot_elems,
             data,
             stage,

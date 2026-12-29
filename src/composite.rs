@@ -27,6 +27,8 @@ use std::sync::OnceLock;
 
 const HOST_REGISTER_FLAGS: u32 = 0x2; // CU_MEMHOSTREGISTER_DEVICEMAP
 
+// The dlopen'd CUDA driver API table: fn-pointer records of the C API,
+// complex by nature (mirrors cuXxx signatures one-for-one).
 #[allow(clippy::type_complexity)]
 struct Cu {
     init: unsafe extern "C" fn(i32) -> i32,

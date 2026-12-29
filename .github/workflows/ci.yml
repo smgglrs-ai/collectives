@@ -1,12 +1,17 @@
 # Fail-closed cargo battery for the collectives crate (org #7 home).
 # Mirrors the openai-wire ci.yml shape (org #4). POST-RULING arms
-# (2026-12-28: uverbs is the default transport):
-#   - clippy    : the LIB (the consumer surface — uverbs now compiled in
-#                 after the 0b6625d burn-down) + the ring integration
-#                 test, `-D warnings` + the three standing allow classes.
-#                 The BIN drivers keep their 39 recorded style findings
-#                 (docs/verification-debt.md D0) — compile-checked, not
-#                 lint-gated.
+# (2026-12-28: uverbs is the default transport; 2026-12-29 org #10
+# class-1 burn-down: the style surface is fully gated):
+#   - fmt       : `cargo fmt --check -p tp-ring` — the whole package;
+#                 the vendored nixl-sys (upstream pin, a separate
+#                 workspace member) is NEVER reformatted.
+#   - clippy    : ALL targets (lib + the six GB10 bin drivers + the ring
+#                 integration test) at the uverbs default, `-D warnings`
+#                 + the three standing allow classes over recorded
+#                 decisions; the nixl opt-in arm gets its own clippy.
+#                 The bins joined the gate with the org #10 class-1
+#                 burn-down (2026-12-29): the 39 recorded style findings
+#                 are PAID.
 #   - test      : default features — the ring gates (worlds 2+3) + the
 #                 uverbs unit gates (device-free; the wire-pair gates are
 #                 #[ignore]d for the GB10 runner).
@@ -47,12 +52,13 @@ jobs:
       # NEVER reformatted.
       - name: fmt (the tp-ring package — vendored nixl-sys excluded)
         run: cargo fmt --check -p tp-ring
-      - name: clippy (lib + ring test — the consumer surface, uverbs default)
-        run: cargo clippy --lib --test ring -- -D warnings -A clippy::manual_is_multiple_of -A clippy::manual_checked_ops -A clippy::type_complexity
-        # The three -A classes are PRE-EXISTING findings on verified
+      - name: clippy (all targets — lib + the six GB10 bins + the ring test)
+        run: cargo clippy --all-targets -- -D warnings -A clippy::manual_is_multiple_of -A clippy::manual_checked_ops -A clippy::type_complexity
+        # The three -A classes are recorded decisions over verified
         # arithmetic (max_chunk_elems/driver gating mods, the row_elems
-        # contract, the MemA2a local) — tracked in docs/verification-debt.md
-        # (D0); everything else fails the build.
+        # contract, the MemA2a local) — everything else fails the build.
+        # The bins joined the gate at the org #10 class-1 burn-down
+        # (2026-12-29): their 39 recorded style findings are PAID.
       - name: test (default — ring gates worlds 2+3 + the uverbs unit gates)
         run: cargo test
       - name: check (no-default-features — the pure-std core)
@@ -61,3 +67,5 @@ jobs:
         run: cargo check --bins
       - name: check (nixl — the opt-in transport, stub-API fallback on the runner)
         run: cargo check --features nixl
+      - name: clippy (nixl — the opt-in transport, stub-API fallback on the runner)
+        run: cargo clippy --features nixl --lib -- -D warnings -A clippy::manual_is_multiple_of -A clippy::manual_checked_ops -A clippy::type_complexity

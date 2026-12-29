@@ -39,6 +39,8 @@ use tp_ring::uvwire::UvWire;
 
 // ---- CUDA driver API via dlopen (the tp-uv-gpu precedent) ------------------
 
+// The dlopen'd CUDA driver API table: fn-pointer records of the C API,
+// complex by nature (mirrors cuXxx signatures one-for-one).
 #[allow(clippy::type_complexity)]
 struct Cu {
     init: unsafe extern "C" fn(i32) -> i32,
@@ -83,9 +85,9 @@ fn cu_open() -> Cu {
                 name: *const std::ffi::c_char,
             ) -> *mut std::ffi::c_void;
         }
-        let lib = dlopen(b"libcuda.so.1\0".as_ptr().cast(), 2);
+        let lib = dlopen(c"libcuda.so.1".as_ptr(), 2);
         assert!(!lib.is_null(), "dlopen libcuda.so.1 failed");
-        let mut sym = |names: &[&str]| -> *mut std::ffi::c_void {
+        let sym = |names: &[&str]| -> *mut std::ffi::c_void {
             for n in names {
                 let c = std::ffi::CString::new(*n).unwrap().into_raw();
                 let p = dlsym(lib, c);
@@ -96,20 +98,55 @@ fn cu_open() -> Cu {
             }
             panic!("dlsym {names:?} failed");
         };
+        macro_rules! tfn2 {
+            ($ty:ty, [$($n:expr),+]) => {
+                std::mem::transmute::<*mut std::ffi::c_void, $ty>(sym(&[$($n),+]))
+            };
+        }
         let cu = Cu {
-            init: std::mem::transmute(sym(&["cuInit"])),
-            device_get: std::mem::transmute(sym(&["cuDeviceGet"])),
-            primary_ctx_retain: std::mem::transmute(sym(&[
-                "cuDevicePrimaryCtxRetain_v2",
-                "cuDevicePrimaryCtxRetain",
-            ])),
-            ctx_set_current: std::mem::transmute(sym(&["cuCtxSetCurrent_v2", "cuCtxSetCurrent"])),
-            mem_alloc: std::mem::transmute(sym(&["cuMemAlloc_v2", "cuMemAlloc"])),
-            memcpy_dtoh: std::mem::transmute(sym(&["cuMemcpyDtoH_v2", "cuMemcpyDtoH"])),
-            module_load_data: std::mem::transmute(sym(&["cuModuleLoadData"])),
-            module_get_function: std::mem::transmute(sym(&["cuModuleGetFunction"])),
-            launch_kernel: std::mem::transmute(sym(&["cuLaunchKernel"])),
-            stream_sync: std::mem::transmute(sym(&["cuStreamSynchronize"])),
+            init: tfn2!(unsafe extern "C" fn(i32) -> i32, ["cuInit"]),
+            device_get: tfn2!(unsafe extern "C" fn(*mut i32, i32) -> i32, ["cuDeviceGet"]),
+            primary_ctx_retain: tfn2!(
+                unsafe extern "C" fn(*mut u64, i32) -> i32,
+                ["cuDevicePrimaryCtxRetain_v2", "cuDevicePrimaryCtxRetain"]
+            ),
+            ctx_set_current: tfn2!(
+                unsafe extern "C" fn(u64) -> i32,
+                ["cuCtxSetCurrent_v2", "cuCtxSetCurrent"]
+            ),
+            mem_alloc: tfn2!(
+                unsafe extern "C" fn(*mut u64, usize) -> i32,
+                ["cuMemAlloc_v2", "cuMemAlloc"]
+            ),
+            memcpy_dtoh: tfn2!(
+                unsafe extern "C" fn(*mut u8, u64, usize) -> i32,
+                ["cuMemcpyDtoH_v2", "cuMemcpyDtoH"]
+            ),
+            module_load_data: tfn2!(
+                unsafe extern "C" fn(*mut u64, *const u8) -> i32,
+                ["cuModuleLoadData"]
+            ),
+            module_get_function: tfn2!(
+                unsafe extern "C" fn(*mut u64, u64, *const u8) -> i32,
+                ["cuModuleGetFunction"]
+            ),
+            launch_kernel: tfn2!(
+                unsafe extern "C" fn(
+                    u64,
+                    u32,
+                    u32,
+                    u32,
+                    u32,
+                    u32,
+                    u32,
+                    u32,
+                    u64,
+                    *mut *mut u8,
+                    *mut *mut u8,
+                ) -> i32,
+                ["cuLaunchKernel"]
+            ),
+            stream_sync: tfn2!(unsafe extern "C" fn(u64) -> i32, ["cuStreamSynchronize"]),
         };
         cu_check((cu.init)(0), "cuInit");
         cu
@@ -218,11 +255,11 @@ impl Gpu {
         let mut f_fill = 0u64;
         let mut f_sum = 0u64;
         cu_check(
-            unsafe { (cu.module_get_function)(&mut f_fill, module, b"fillpat\0".as_ptr()) },
+            unsafe { (cu.module_get_function)(&mut f_fill, module, c"fillpat".as_ptr().cast()) },
             "GetFunction(fillpat)",
         );
         cu_check(
-            unsafe { (cu.module_get_function)(&mut f_sum, module, b"sum64\0".as_ptr()) },
+            unsafe { (cu.module_get_function)(&mut f_sum, module, c"sum64".as_ptr().cast()) },
             "GetFunction(sum64)",
         );
         Gpu {
@@ -318,7 +355,7 @@ fn main() {
     let mut i = 0;
     while i < argv.len() {
         let arg = &argv[i];
-        let mut take = |i: &mut usize| -> String {
+        let take = |i: &mut usize| -> String {
             *i += 1;
             argv[*i].clone()
         };

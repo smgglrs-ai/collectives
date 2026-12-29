@@ -94,6 +94,8 @@ fn main() {
 
 // ---- CUDA driver API via dlopen ------------------------------------------------
 
+// The dlopen'd CUDA driver API table: fn-pointer records of the C API,
+// complex by nature (mirrors cuXxx signatures one-for-one).
 #[allow(clippy::type_complexity)]
 #[allow(dead_code)] // memcpy_htod kept for bring-up debugging legs
 struct Cu {
@@ -181,7 +183,7 @@ fn cu_open() -> Cu {
                 name: *const std::ffi::c_char,
             ) -> *mut std::ffi::c_void;
         }
-        let lib = dlopen(b"libcuda.so.1\0".as_ptr().cast(), 2 /* RTLD_NOW */);
+        let lib = dlopen(c"libcuda.so.1".as_ptr(), 2 /* RTLD_NOW */);
         if lib.is_null() {
             panic!("dlopen libcuda.so.1 failed — no NVIDIA driver on this host");
         }
@@ -402,7 +404,7 @@ impl Gpu {
             }
             Alloc::Host | Alloc::HostRegistered => {
                 // page-aligned host allocation (madvise hugepage-friendly)
-                let mut v = vec![0u8; buf_len + 4096].into_boxed_slice();
+                let v = vec![0u8; buf_len + 4096].into_boxed_slice();
                 let base = v.as_ptr() as usize;
                 let aligned = (base + 4095) & !4095;
                 let p = aligned as *mut std::ffi::c_void;
@@ -463,11 +465,11 @@ impl Gpu {
         let mut f_sum = 0u64;
         let mut f_fill = 0u64;
         cu_check(
-            unsafe { (cu.module_get_function)(&mut f_sum, module, b"sum64\0".as_ptr()) },
+            unsafe { (cu.module_get_function)(&mut f_sum, module, c"sum64".as_ptr().cast()) },
             "GetFunction(sum64)",
         );
         cu_check(
-            unsafe { (cu.module_get_function)(&mut f_fill, module, b"fill64\0".as_ptr()) },
+            unsafe { (cu.module_get_function)(&mut f_fill, module, c"fill64".as_ptr().cast()) },
             "GetFunction(fill64)",
         );
         Gpu {
@@ -710,7 +712,7 @@ fn ship_all(side: &mut Side, peer_va: u64, peer_rkey: u32, buf_len: usize) {
             .post_write(
                 &mut side.cq,
                 None,
-                (side.va + off) as u64,
+                side.va + off,
                 side.lkey,
                 chunk,
                 peer_va + off,
@@ -812,7 +814,7 @@ fn server(dev: &str, tcp_port: u16, buf_mb: usize, alloc: Alloc) {
     let (peer_qpn, peer_rkey, peer_va, peer_gid) = recv_record(&mut tcp);
     side.qp
         .to_rtr(
-            &mut side.ctx,
+            &side.ctx,
             peer_qpn,
             peer_gid,
             side.gid_idx,
@@ -820,7 +822,7 @@ fn server(dev: &str, tcp_port: u16, buf_mb: usize, alloc: Alloc) {
             PORT_NUM,
         )
         .expect("RTR");
-    side.qp.to_rts(&mut side.ctx).expect("RTS");
+    side.qp.to_rts(&side.ctx).expect("RTS");
     eprintln!("server: RTR/RTS done");
     if alloc == Alloc::Host {
         match gpu.host_register_late() {
@@ -870,7 +872,7 @@ fn run(peer: &str, tcp_port: u16, msg: usize, total_mb: u64, alloc: Alloc) {
     send_record(&mut tcp, side.qp.qpn, side.rkey, side.va, gid);
     side.qp
         .to_rtr(
-            &mut side.ctx,
+            &side.ctx,
             peer_qpn,
             peer_gid,
             side.gid_idx,
@@ -878,7 +880,7 @@ fn run(peer: &str, tcp_port: u16, msg: usize, total_mb: u64, alloc: Alloc) {
             PORT_NUM,
         )
         .expect("RTR");
-    side.qp.to_rts(&mut side.ctx).expect("RTS");
+    side.qp.to_rts(&side.ctx).expect("RTS");
     eprintln!("client: RTR/RTS done vs qpn {peer_qpn}");
 
     // LEG UMA: CPU-direct read/write of the cuMemAlloc pointer.
