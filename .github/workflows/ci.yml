@@ -53,7 +53,11 @@ jobs:
       - name: fmt (the tp-ring package — vendored nixl-sys excluded)
         run: cargo fmt --check -p tp-ring
       - name: clippy (all targets — lib + the six GB10 bins + the ring test)
-        run: cargo clippy --all-targets -- -D warnings -A clippy::manual_is_multiple_of -A clippy::manual_checked_ops -A clippy::type_complexity
+        # --no-deps: the vendored nixl-sys (upstream pin) is never
+        # lint-gated — the same rule fmt's -p tp-ring scope enforces.
+        # Without it a fresh cache lints the vendor's build.rs and the
+        # gate fails on upstream code (the 52552062578 lesson).
+        run: cargo clippy --all-targets --no-deps -- -D warnings -A clippy::manual_is_multiple_of -A clippy::manual_checked_ops -A clippy::type_complexity
         # The three -A classes are recorded decisions over verified
         # arithmetic (max_chunk_elems/driver gating mods, the row_elems
         # contract, the MemA2a local) — everything else fails the build.
@@ -68,4 +72,6 @@ jobs:
       - name: check (nixl — the opt-in transport, stub-API fallback on the runner)
         run: cargo check --features nixl
       - name: clippy (nixl — the opt-in transport, stub-API fallback on the runner)
-        run: cargo clippy --features nixl --all-targets -- -D warnings -A clippy::manual_is_multiple_of -A clippy::manual_checked_ops -A clippy::type_complexity
+        # --no-deps: same vendor rule as the default arm — the vendored
+        # nixl-sys this feature pulls in is never lint-gated.
+        run: cargo clippy --features nixl --all-targets --no-deps -- -D warnings -A clippy::manual_is_multiple_of -A clippy::manual_checked_ops -A clippy::type_complexity
