@@ -1,5 +1,44 @@
 # collectives status
 
+## 2026-12-30 — the org #9 toolchain-floor alignment round (rustc 1.101.0)
+
+The 2026-12-30 org ruling executed here (the board record:
+[org #9, issuecomment-8213766189](https://github.com/smgglrs-ai/org/issues/9#issuecomment-8213766189)):
+the floor across the org is the most recent stable rustc, **1.101.0
+(4fe83d837, 2026-12-22)**. The repo had NO rust-toolchain.toml and
+ci.yml's dtolnay@stable step was unpinned — the runner default has
+been 1.101.0 since 2026-12-22, so this is zero-CI-behavior-change
+hardening, not a toolchain move: `rust-toolchain.toml` (channel
+1.101.0 + clippy/rustfmt, the openai-wire pin format) + the ci.yml
+step pin (`1989a243`, one alignment-class commit, `-s`, pushed).
+
+- **Kani STAYS 0.67.0** (kani-version and the 3 skip-harnesses
+  untouched): org-wide Kani alignment to 0.69 is a separate
+  tempura-probe-gated decision, not this round. The 0.67.0 + 1.101.0
+  pairing is the evidenced-green one (the 2026-12-29 window's 6/6
+  shards ran under runner-default 1.101.0). kani.yml/deny.yml install
+  no unpinned toolchain of their own: kani-matrix@v2's install step is
+  opt-in via its `rust-toolchain` input (empty here = runner default),
+  cargo-deny@v4 runs container-side.
+- **No model-hub-class interaction**: the graph is pure-std + the
+  optional vendored nixl-sys — zero rust-version floors (verified
+  against both manifests), so tempura's org#6-class nightly-vs-floor
+  quirk has no analog here.
+- **Zero src changes, no tag bump** — CI/toolchain-class only;
+  consumers (tempura, dashi) pin tag v0.2.1 and a toolchain pin does
+  not affect their builds (the R6b precedent).
+- **Battery under 1.101.0** (laptop via the rustup shim
+  `~/.cargo/bin/cargo`; the plain Fedora cargo 1.100.0 in PATH ignores
+  the pin file): all seven ci.yml arms green — fmt `-p tp-ring`;
+  clippy `--all-targets --no-deps -D warnings` beyond the three
+  recorded classes at default AND nixl; `cargo test` 27/0/2i — **ring
+  gates 10/10 bit-exact vs `ring_reference` (the tripwire never
+  moved)** + 17 lib unit gates; core `--no-default-features`, bins,
+  nixl opt-in checks clean.
+- **CI green on `1989a243`**: ci **52703736930**; Kani **52703738148**
+  (plan + 6/6 singleton shards `VERIFICATION:- SUCCESSFUL` under
+  1.101.0 + Kani 0.67.0); cargo-deny **52703738074**.
+
 ## 2026-12-29 — the 9b99↔d33b fabric-pair baseline (the uverbs putbw/bidi measurement round)
 
 The never-measured third fabric pair, as prep for tempura's Mistral Flash
