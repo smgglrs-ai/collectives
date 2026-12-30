@@ -2,7 +2,7 @@
 # dependency versions sweep).
 #
 # Calls the org's reusable workflow (smgglrs-ai/.github/.github/workflows/
-# cargo-deny.yml@v4) with THIS REPO'S in-tree deny.toml (config input):
+# cargo-deny.yml@v6) with THIS REPO'S in-tree deny.toml (config input):
 # unlike the shared default (empty advisory ignore list), this tree
 # carries ONE tracked exception — RUSTSEC-2025-0141 (bincode
 # unmaintained, direct dep of the vendored nixl-sys, reachable only
@@ -38,8 +38,12 @@ concurrency:
 
 jobs:
   deny:
-    uses: smgglrs-ai/.github/.github/workflows/cargo-deny.yml@v4
+    uses: smgglrs-ai/.github/.github/workflows/cargo-deny.yml@v6
     with:
       config: deny.toml
     # No `policy-ref` override: with `config` set, the shared default is
     # not checked out and policy-ref is unused.
+    # No `rust-version` override: the v6 default (1.101.0, the org floor)
+    # matches this repo's own rust-toolchain.toml pin, which takes
+    # precedence in the container regardless (org #10 R2's recorded
+    # 1.85.0-container blocker class is what v6 floors away).
