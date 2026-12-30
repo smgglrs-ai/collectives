@@ -42,8 +42,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      # 1.101.0 = the org toolchain floor (the 2026-12-30 ruling) — the
+      # same version rust-toolchain.toml pins; the runner default has
+      # been 1.101.0 since 2026-12-22, so this is a hardening pin, not a
+      # behavior change.
       - uses: dtolnay/rust-toolchain@stable
         with:
+          toolchain: 1.101.0
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
       # The style surface is GATED (org #10 class-1 round, 2026-12-29):
