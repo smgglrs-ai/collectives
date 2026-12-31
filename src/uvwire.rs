@@ -1120,6 +1120,19 @@ impl UvWire {
             // pages device-accessible (the order-matters protocol).
             composite_late(&mut data, composite);
             composite_late(&mut stage, composite);
+            // R8 (#50): the wire-level engagement WITNESS — fail-closed on
+            // the env-without-engagement class (a vacuous plain bind under
+            // TEMPURA_WIRE_COMPOSITE=1 is a gate failure, never a fallback
+            // — the nemo_gate ep_gate discipline, lifted to the wire so
+            // the tp-uvring gate can assert it without the engine).
+            if std::env::var("TEMPURA_WIRE_COMPOSITE").as_deref() == Ok("1") {
+                let d = data.dev;
+                let s = stage.dev;
+                if d == 0 || s == 0 {
+                    panic!("TEMPURA_WIRE_COMPOSITE=1 but a collective buffer carries NO live dev ptr — the vacuous plain bind class");
+                }
+                println!("COMPOSITE_ENGAGED data={d:#x} stage={s:#x}");
+            }
         }
 
         // ---- a2a buffers (round 29; ring-only binds skip the block) ----
