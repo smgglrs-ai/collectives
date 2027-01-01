@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# collectives — pre-commit gate (the owner's 2027-01-01 tool-gating
+# ruling; org AGENTS.md practice 22, landed at org@e8b7581 on the org
+# repo's main). Mirrors ci.yml's lint arms — the exact CI invocations,
+# never invented, never weakened:
+#   - cargo fmt --check -p tp-ring   (always; parse-only, sub-second.
+#     The vendored nixl-sys — upstream pin, separate workspace member —
+#     is never reformatted, exactly as CI scopes it)
+#   - cargo clippy --all-targets --no-deps -- -D warnings
+#       -A clippy::manual_is_multiple_of -A clippy::manual_checked_ops
+#       -A clippy::type_complexity
+#     and the nixl opt-in arm
+#     cargo clippy --features nixl --all-targets --no-deps -- -D warnings ...
+#     (the three -A classes are ci.yml's recorded decisions;
+#     --no-deps keeps the vendored nixl-sys never lint-gated; the nixl
+#     arm runs WITHOUT NIXL_PREFIX — the stub-API fallback, the CI
+#     runner shape) — both only when *.rs / Cargo.toml / Cargo.lock is
+#     staged
+#   - actionlint                    (when .github/workflows/*.yml is
+#                                     staged)
+# No Kani anything here, ever (org law: Kani/cbmc never on the laptop;
+# kani.yml + the SKIP-table/manifest contract stay CI-owned).
+# Stays CI-class (NOT commit gates): cargo test (the ring gates), the
+# cargo check arms (--no-default-features / --bins / --features nixl),
+# cargo-deny (deny.yml).
+# Fail closed. --no-verify is forbidden for agent commits (org law).
+# Setup (once per clone): git config core.hooksPath .githooks
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+fail() { echo "pre-commit gate FAILED: $*" >&2; exit 1; }
+
+staged=$(git diff --cached --name-only --diff-filter=ACMRD)
+
+# fmt — mirror of ci.yml "fmt (the tp-ring package — vendored nixl-sys
+# excluded)" (always; sub-second, parse-only)
+command -v cargo >/dev/null 2>&1 && command -v rustfmt >/dev/null 2>&1 || fail \
+  "cargo/rustfmt not installed — setup: rustup component add rustfmt (or: sudo dnf install cargo rustfmt)"
+cargo fmt --check -p tp-ring \
+  || fail "cargo fmt --check -p tp-ring (ci.yml fmt mirror; the vendored nixl-sys is out of scope by design) — run 'cargo fmt -p tp-ring', restage, retry"
+
+# clippy — mirror of ci.yml's two clippy steps — when the staged set
+# touches rust sources or manifests
+if grep -qE '(^|/)(Cargo\.toml|Cargo\.lock)$|\.rs$' <<<"$staged"; then
+  command -v cargo-clippy >/dev/null 2>&1 || fail \
+    "clippy not installed — setup: rustup component add clippy (or: sudo dnf install clippy)"
+  cargo clippy --all-targets --no-deps -- -D warnings \
+      -A clippy::manual_is_multiple_of \
+      -A clippy::manual_checked_ops \
+      -A clippy::type_complexity \
+    || fail "cargo clippy --all-targets --no-deps -- -D warnings (ci.yml default arm)"
+  # nixl arm: env -u NIXL_PREFIX pins the runner shape — the stub-API
+  # fallback, never a locally installed NIXL
+  env -u NIXL_PREFIX cargo clippy --features nixl --all-targets --no-deps -- -D warnings \
+      -A clippy::manual_is_multiple_of \
+      -A clippy::manual_checked_ops \
+      -A clippy::type_complexity \
+    || fail "cargo clippy --features nixl --all-targets --no-deps -- -D warnings (ci.yml nixl arm, stub-API fallback)"
+fi
+
+# actionlint — staged workflow YAML
+if grep -qE '^\.github/workflows/[^/]+\.ya?ml$' <<<"$staged"; then
+  ACTIONLINT=$(command -v actionlint || true)
+  [ -z "$ACTIONLINT" ] && [ -x "$HOME/.local/bin/actionlint" ] && ACTIONLINT="$HOME/.local/bin/actionlint"
+  [ -n "$ACTIONLINT" ] || fail \
+    "actionlint not installed — setup: curl -sL https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz | tar xz -C ~/.local/bin actionlint"
+  mapfile -t yml < <(grep -E '^\.github/workflows/[^/]+\.ya?ml$' <<<"$staged")
+  "$ACTIONLINT" "${yml[@]}" || fail "actionlint (workflow yml)"
+fi
+
+echo "collectives pre-commit gates green (scopes as staged: fmt / clippy default+nixl / actionlint)"
