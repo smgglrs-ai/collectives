@@ -1,5 +1,45 @@
 # collectives status
 
+## 2027-01-01 — the commit-gate wiring + the probe-branch debt pass
+
+The owner's 2027-01-01 tool-gating ruling (org practice 22,
+`org@e8b7581`, reported on org
+[#10](https://github.com/smgglrs-ai/org/issues/10)) wired into this
+repo: a tracked `.githooks/` gates every commit with ci.yml's lint
+arms — never invented, never weakened, `--no-verify` forbidden for
+agent commits. Setup once per clone: `git config core.hooksPath
+.githooks`.
+
+- **The gate** (`df40bcd`): `.githooks/pre-commit` mirrors ci.yml
+  exactly — fmt (`--check -p tp-ring`; the vendored nixl-sys is
+  never reformatted) always, both clippy arms (`--all-targets
+  --no-deps` under `-D warnings` + the three recorded allow classes)
+  at the default and under `--features nixl` (no NIXL_PREFIX — the
+  stub-API runner shape) when `*.rs`/`Cargo.toml`/`Cargo.lock` is
+  staged, actionlint on staged `.github/workflows/*.yml`. The
+  test/check/deny arms stay CI-class; Kani anything is never local
+  (org law). AGENTS.md gains the gate section with the branch-CI
+  caveat: ci.yml runs on main + PRs only, so this gate is a probe
+  branch's ONLY lint authority (and the floating-stable-vs-local
+  toolchain divergence is recorded, not fixed).
+- **Debt pass on `tp-uv-composite-probe` @ `946c5af`** — the branch
+  had NO CI testifying (ci.yml is main-only; main's green tip says
+  nothing about this tree), so this run is its lint authority:
+  fmt 0 drift, clippy default 0 findings, clippy nixl 0 (stub-API
+  fallback confirmed on the runner shape), actionlint 0 over
+  ci/deny/kani.yml. The two branch-only commits (`0d6a8d6` the
+  UV_COMPOSITE arm, `946c5af` the WITNESS) carried NO ungated drift
+  — found 0, fixed 0, no drift commits needed.
+- **Negative controls** (each BLOCKED the commit, then torn down
+  via `git rm --cached` + rm — nothing landed): an unformatted
+  throwaway bin → the fmt arm's diff; an unused-variable throwaway
+  bin → clippy's `-D warnings` error; a broken workflow yml →
+  actionlint's syntax-check. The real changes then committed clean
+  through the hook (the green-scopes line).
+
+Commits: `df40bcd` (hook + AGENTS.md wiring, committed through the
+hook); this status entry rides its own commit.
+
 ## 2026-12-30 — the org #9 toolchain-floor alignment round (rustc 1.101.0)
 
 The 2026-12-30 org ruling executed here (the board record:

@@ -204,6 +204,15 @@ fn latency(peer: &str, tcp_port: u16, len: usize, iters: usize) {
     let (_mr, lkey, _rk) = ctx
         .reg_mr(mem_ptr, payload, ACCESS_LOCAL_WRITE)
         .expect("reg_mr");
+    // UV_COMPOSITE=1: see pair-server — the small-write decode-path
+    // economics through the composite page class. Fail-closed.
+    if std::env::var("UV_COMPOSITE").as_deref() == Ok("1") {
+        let host_va = mem_ptr as usize;
+        match tp_ring::composite::host_register_late(mem_ptr, payload) {
+            Ok(dp) => eprintln!("lat COMPOSITE: dev_ptr={dp:#x} host={host_va:#x} len={payload}"),
+            Err(e) => panic!("lat COMPOSITE failed (fail closed): {e}"),
+        }
+    }
     let comp = ctx.create_comp_channel().expect("chan");
     let mut cq = ctx.create_cq(128, Some(comp.as_raw_fd()), 0).expect("cq");
     let mut qp = UvQp::create(&ctx, &cq, 64, 0).expect("qp");
@@ -453,6 +462,19 @@ fn pair_server(dev: &str, tcp_port: u16) {
             ACCESS_LOCAL_WRITE | ACCESS_REMOTE_WRITE,
         )
         .expect("reg_mr");
+    // UV_COMPOSITE=1: the round-32/33 composite — the reg_mr'd buffer
+    // ALSO becomes cuMemHostRegister(DEVICEMAP), the SAME pages serving
+    // NIC and SMs (the TP expert-home class). Fail-closed: a composite
+    // request that cannot register voids the A/B, never falls back.
+    if std::env::var("UV_COMPOSITE").as_deref() == Ok("1") {
+        let host_va = mem_ptr as usize;
+        match tp_ring::composite::host_register_late(mem_ptr, SERVER_BUF) {
+            Ok(dp) => eprintln!(
+                "pair-server COMPOSITE: dev_ptr={dp:#x} host={host_va:#x} len={SERVER_BUF}"
+            ),
+            Err(e) => panic!("pair-server COMPOSITE failed (fail closed): {e}"),
+        }
+    }
     let comp = if use_chan {
         Some(ctx.create_comp_channel().expect("comp channel"))
     } else {
@@ -645,6 +667,16 @@ fn bw_client(peer: &str, tcp_port: u16, msg: usize, total: u64) {
     let (_mr, lkey, _rk) = ctx
         .reg_mr(mem_ptr, payload, ACCESS_LOCAL_WRITE)
         .expect("reg_mr");
+    // UV_COMPOSITE=1: see pair-server — the source pages ride the
+    // composite (reg_mr -> cuMemHostRegister(DEVICEMAP)) so the NIC
+    // READS through the expert-home page class. Fail-closed.
+    if std::env::var("UV_COMPOSITE").as_deref() == Ok("1") {
+        let host_va = mem_ptr as usize;
+        match tp_ring::composite::host_register_late(mem_ptr, payload) {
+            Ok(dp) => eprintln!("bw COMPOSITE: dev_ptr={dp:#x} host={host_va:#x} len={payload}"),
+            Err(e) => panic!("bw COMPOSITE failed (fail closed): {e}"),
+        }
+    }
     // criterion (b) probe: UV_CQ_CHAN=1 creates the CQ WITH a comp channel,
     // arms it after RTR, and logs events — if HW is withholding poll-only
     // completions, the event path may force them out.

@@ -82,6 +82,38 @@ A runaway harness must die at the cap, never threaten the box.
   + shard, refuses empty/vacuous) + verify (singleton shards). Coverage
   is claimed ONLY after a green run (an UNRUN harness is a vacuous pass).
 
+## The commit gate
+
+The tool-gating ruling (org practice 22, `org@e8b7581`): the
+fmt/clippy/actionlint set gates COMMITS via the tracked `.githooks/`
+directory — mirroring ci.yml's lint arms exactly, never invented,
+never weakened. `--no-verify` is forbidden for agent commits. Setup
+once per clone: `git config core.hooksPath .githooks`.
+
+`.githooks/pre-commit`, scoped to the staged set (a docs-only commit
+runs nothing heavy):
+
+- fmt — `cargo fmt --check -p tp-ring` — always (parse-only; the
+  vendored nixl-sys stays out of scope, as in CI)
+- clippy — ci.yml's two arms, `--all-targets --no-deps` under
+  `-D warnings` + the three recorded allow classes
+  (`-A clippy::manual_is_multiple_of -A clippy::manual_checked_ops
+  -A clippy::type_complexity`): the default arm and the
+  `--features nixl` arm (which runs with NO NIXL_PREFIX — the
+  stub-API runner shape) — when `*.rs` / `Cargo.toml` / `Cargo.lock`
+  is staged
+- actionlint — staged `.github/workflows/*.yml`
+
+ci.yml triggers on push to main + PRs ONLY — a probe branch has no
+CI, so this gate is its only lint authority; the branch's debt pass
+is a local gate run recorded in docs/status. Stays CI-class (never
+commit-gated): the test/check arms (the ring gates, the pure-std
+core, the bins, the nixl check), cargo-deny, and ALL Kani anything
+(kani.yml + the SKIP-table contract; org law — never on the laptop).
+Known divergence, not a bug to fix: ci.yml floats on
+dtolnay/rust-toolchain@stable while the gate runs the local cargo.
+A missing tool fails the gate closed with its install one-liner.
+
 ## The GB10 workflow
 
 The GB10s have no GitHub SSH egress; sync via git bundles over ssh
